@@ -19,6 +19,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -29,6 +30,7 @@ from rlib import fsutil, keys  # noqa: E402
 
 EVID = ROOT / "docs" / "evidence"
 WORK = ROOT / "var" / "drill"
+SECRETS = {"dir": None, "dump_key": None, "kek": None, "own_kek": False}
 PY = sys.executable
 
 
@@ -82,15 +84,31 @@ def prepare():
         fsutil.remove_tree(WORK)
     WORK.mkdir(parents=True, exist_ok=True)
     EVID.mkdir(parents=True, exist_ok=True)
+    # Every key/dump passphrase lives in a temp dir outside the repository.
+    SECRETS["dir"] = Path(tempfile.mkdtemp(prefix="clawhunt-3175-secrets-"))
+    SECRETS["dump_key"] = SECRETS["dir"] / "dump.key"
+    if not os.environ.get("RESTORE_KEK_FILE"):
+        SECRETS["kek"] = SECRETS["dir"] / "kek.key"
+        os.environ["RESTORE_KEK_FILE"] = str(SECRETS["kek"])
+        SECRETS["own_kek"] = True
+
+
+def cleanup_secrets():
+    if SECRETS["dump_key"] is not None:
+        keys.discard(SECRETS["dump_key"])
+    if SECRETS["own_kek"] and SECRETS["kek"] is not None:
+        keys.discard(SECRETS["kek"])
+    if SECRETS["dir"] is not None:
+        shutil.rmtree(SECRETS["dir"], ignore_errors=True)
 
 
 def drill_sqlite(runner):
     state = "var/drill/state"
     backups = "var/drill/backups"
-    key_file = "var/drill/dump.key"
+    key_file = str(SECRETS["dump_key"])
     passphrase = "drill-passphrase-not-committed"
-    # written through the key guard: owner-only from creation, never world-readable
-    keys.write_key_file(ROOT / key_file, passphrase)
+    # written through the key guard outside the repo: owner-only from creation
+    keys.write_key_file(SECRETS["dump_key"], passphrase)
     # the passphrase travels in RESTORE_DUMP_KEY, never on a command line
     os.environ["RESTORE_DUMP_KEY"] = passphrase
     started_at = datetime.now(timezone.utc)
@@ -140,9 +158,8 @@ def drill_sqlite(runner):
         "--out-dir", "docs/evidence/screenshots",
     ])
     runner.run("11-key-permissions.log", ["scripts/check_key_file.py"])
-    runner.run("12-envelope-kms.log", [
-        "scripts/check_envelope.py", "--work-dir", "var/drill/envelope",
-    ])
+    runner.run("74-kek-policy.log", ["scripts/check_kek_policy.py"])
+    runner.run("12-envelope-kms.log", ["scripts/check_envelope.py"])
 
     runner.run("verify-pass.log", [
         "ops/restore/verify_restore.py",
@@ -200,8 +217,7 @@ def drill_postgres(runner):
     now = datetime.now(timezone.utc).replace(microsecond=0)
     instance = "pgdrill-" + now.strftime("%H%M%S")
     # same passphrase file the sqlite drill created; never printed by these steps
-    key_file = "var/drill/dump.key"
-    os.environ.setdefault("RESTORE_DUMP_KEY", keys.read_key_file(ROOT / key_file))
+    os.environ.setdefault("RESTORE_DUMP_KEY", keys.read_key_file(SECRETS["dump_key"]))
     runner.run("20-pg-make-demo-data.log", [
         "ops/restore/make_demo_data.py", "--env", "test", "--backend", "postgres",
         "--reset",
@@ -266,7 +282,7 @@ def fc_env():
         "RESTORE_PG_PASSWORD": os.environ.get("RESTORE_FC_PG_PASSWORD", "drill-local"),
         "RESTORE_PG_ADMIN_DB": os.environ.get("RESTORE_FC_PG_ADMIN_DB", "postgres"),
         "RESTORE_PG_DB_PREFIX": os.environ.get("RESTORE_FC_PG_DB_PREFIX", "archive_rig_"),
-        "RESTORE_DUMP_KEY": keys.read_key_file(ROOT / "var/drill/dump.key"),
+        "RESTORE_DUMP_KEY": keys.read_key_file(SECRETS["dump_key"]),
     }
 
 
@@ -277,7 +293,7 @@ def drill_fc_rig(runner):
         return None
     state = "var/drill/fc-state"
     backups = "var/drill/fc-backups"
-    key_file = "var/drill/dump.key"
+    key_file = str(SECRETS["dump_key"])
     now = datetime.now(timezone.utc).replace(microsecond=0)
     day = utc(now)[:10]
     runner.run("30-fc-make-demo-data.log", [
@@ -471,6 +487,7 @@ def drill_record(sqlite_run, pg_run, fc_run=None):
     add("| docs/evidence/dry-run.json | --dry-run JSON 摘要 |")
     add("| docs/evidence/whitelist.txt | 白名单文本证据 |")
     add("| docs/evidence/70-security-selfcheck.log | 密钥/实例隔离与清理自检 |")
+    add("| docs/evidence/74-kek-policy.log | 无默认 KEK、仓库内路径拒绝、KMS 优先 |")
     add("| docs/evidence/71-sg-drift.log | 安全组导出 PASS + DRIFT 反例 |")
     add("| docs/evidence/72-cloud-api.log | mock 云 API 接口桩：创建/回读/删除 |")
     add("| docs/evidence/drill-record.md | 本文件 |")
@@ -567,6 +584,11 @@ def write_ac_states(sqlite_run, pg_run, fc_run=None):
          "owner_only=" + str("KEY_OWNER_ONLY: 1" in key_log)
          + " refused_when_loose=" + str("KEY_GUARD_REFUSED: 1" in key_log),
          "docs/evidence/11-key-permissions.log"),
+        ("D2", "KEK 策略", "无默认、仓库内路径拒绝、KMS 优先",
+         "result=" + str("RESULT: PASS" in read_log("74-kek-policy.log"))
+         + " unset_refused=" + str("KEK_UNSET_REFUSED: 1" in read_log("74-kek-policy.log"))
+         + " repo_refused=" + str("KEK_REPO_PATH_REFUSED: 1" in read_log("74-kek-policy.log")),
+         "docs/evidence/74-kek-policy.log"),
         ("D2", "RSTOR4 信封加密", "local/KMS 往返成功，wrapped DEK 篡改被拒",
          "result=" + str("RESULT: PASS" in envelope_log)
          + " local_tamper_refused=" + str("LOCAL_WRAPPED_DEK_TAMPER_REFUSED: 1" in envelope_log)
@@ -615,6 +637,7 @@ def main():
     write_ac_states(sqlite_run, pg_run, fc_run)
     print(record)
     tail = tests["output"].strip().splitlines()[-1]
+    cleanup_secrets()
     print("TESTS: " + tail)
     return 0
 

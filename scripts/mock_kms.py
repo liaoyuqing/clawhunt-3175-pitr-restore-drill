@@ -3,8 +3,8 @@
 
 Usage::
 
-    python scripts/mock_kms.py wrap   --key-file var/drill/kms.key < dek.b64
-    python scripts/mock_kms.py unwrap --key-file var/drill/kms.key < wrapped.b64
+    python scripts/mock_kms.py wrap   --key-file %TEMP%/clawhunt-kms.key < dek.b64
+    python scripts/mock_kms.py unwrap --key-file %TEMP%/clawhunt-kms.key < wrapped.b64
 
 Both directions read one base64 value on stdin and write one base64 value on
 stdout, matching the RESTORE_KMS_WRAP_CMD / RESTORE_KMS_UNWRAP_CMD contract.
@@ -52,8 +52,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="mock_kms.py",
                                      description="local stand-in for a KMS wrap/unwrap command")
     parser.add_argument("action", choices=["wrap", "unwrap"])
-    parser.add_argument("--key-file", default="var/drill/kms.key",
-                        help="KEK file (default var/drill/kms.key)")
+    parser.add_argument("--key-file", required=True,
+                        help="explicit external KEK file; repositories must not contain key material")
     args = parser.parse_args(argv)
     text = sys.stdin.read()
     if not text.strip():

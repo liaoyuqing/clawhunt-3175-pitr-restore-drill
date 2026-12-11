@@ -23,9 +23,11 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -122,17 +124,35 @@ def check_permissions(work: Path) -> int:
     fixture.mkdir(parents=True, exist_ok=True)
     instance = fixture / "instances" / "selfcheck"
     instance.mkdir(parents=True, exist_ok=True)
-    key = fixture / "kek.key"
+    recovery = fixture / "recovery"
+    recovery.mkdir(parents=True, exist_ok=True)
+    # The synthetic KEK must be external too: this script proves the repo
+    # contains no key material, so it cannot write a key under var/ itself.
+    key_dir = Path(tempfile.mkdtemp(prefix="clawhunt-3175-selfcheck-")).resolve()
+    try:
+        key_dir.relative_to(ROOT)
+    except ValueError:
+        pass
+    else:
+        raise SystemExit("selfcheck KEK temp dir must be outside the repository: " + str(key_dir))
+    key = key_dir / "kek.key"
     keys.write_key_file(key, "selfcheck-only-not-a-real-kek")
-    # create all three first, then harden each: a child created under an
+    auto = recovery / "postgresql.auto.conf"
+    signal = recovery / "recovery.signal"
+    keys.write_private_file(auto, "port = 5544\nrestore_command = '<archive>/%f\'\n")
+    keys.write_private_file(signal, "")
+    # create all nodes first, then harden each: a child created under an
     # already-hardened parent receives Windows default SYSTEM ACEs and is not
     # owner-only; the drill creates its tree and then restricts each node.
     restrict_dir(instance)
+    restrict_dir(recovery)
     restrict_dir(fixture)
 
     dir_report = keys.permissions(fixture)
     instance_report = keys.permissions(instance)
     key_report = keys.permissions(key)
+    auto_report = keys.permissions(auto)
+    signal_report = keys.permissions(signal)
     posix = os.name != "nt"
     dir_mode = "%04o" % stat.S_IMODE(fixture.stat().st_mode) if posix else "acl"
     key_mode = "%04o" % stat.S_IMODE(key.stat().st_mode) if posix else "acl"
@@ -141,14 +161,67 @@ def check_permissions(work: Path) -> int:
     print("SEC_PERM_INSTANCE_DIR_OWNER_ONLY: " + ("1" if instance_report["owner_only"] else "0"))
     print("SEC_PERM_KEY_MODE: " + key_mode)
     print("SEC_PERM_KEY_OWNER_ONLY: " + ("1" if key_report["owner_only"] else "0"))
+    print("SEC_PERM_KEY_PATH_OUTSIDE_REPO: 1")
+    print("SEC_RECOVERY_CONFIG_FIXTURE_OWNER_ONLY: "
+          + ("1" if auto_report["owner_only"] and signal_report["owner_only"] else "0"))
     checks = (dir_report["owner_only"] and instance_report["owner_only"]
-              and key_report["owner_only"])
+              and key_report["owner_only"] and auto_report["owner_only"]
+              and signal_report["owner_only"])
     if posix:
         checks = checks and (stat.S_IMODE(fixture.stat().st_mode) & 0o077) == 0
         checks = checks and (stat.S_IMODE(key.stat().st_mode) & 0o077) == 0
+        checks = checks and (stat.S_IMODE(auto.stat().st_mode) & 0o077) == 0
+        checks = checks and (stat.S_IMODE(signal.stat().st_mode) & 0o077) == 0
     unrestrict_tree(fixture)
+    keys.discard(key)
+    shutil.rmtree(key_dir, ignore_errors=True)
     print("SEC_PERM_FIXTURE_REMOVED: " + ("1" if not fixture.exists() else "0"))
-    return 1 if checks and not fixture.exists() else 0
+    print("SEC_PERM_KEY_FIXTURE_REMOVED: " + ("1" if not key.exists() else "0"))
+    return 1 if checks and not fixture.exists() and not key.exists() else 0
+
+
+RECOVERY_NAMES = ("postgresql.auto.conf", "recovery.signal", "standby.signal")
+
+
+def check_external_kek(work: Path) -> int:
+    value = os.environ.get("RESTORE_KEK_FILE", "").strip()
+    configured = 1 if value else 0
+    outside = 1
+    owner_only = 1
+    if value:
+        path = Path(value).expanduser().resolve()
+        try:
+            path.relative_to(ROOT)
+        except ValueError:
+            pass
+        else:
+            outside = 0
+            print("SEC_KEK_INSIDE_REPO: " + str(path))
+        if path.exists():
+            owner_only = 1 if keys.permissions(path)["owner_only"] else 0
+    key_files = [p for p in work.rglob("*.key") if p.is_file()] if work.exists() else []
+    print("SEC_KEK_CONFIGURED: " + str(configured))
+    print("SEC_KEK_OUTSIDE_REPO: " + str(outside))
+    print("SEC_KEK_OWNER_ONLY: " + str(owner_only))
+    print("SEC_KEY_FILES_IN_WORK: " + str(len(key_files)))
+    for path in key_files:
+        print("SEC_KEY_FILE_IN_WORK: " + str(path))
+    return 1 if outside and owner_only and not key_files else 0
+
+
+def check_recovery_configs(work: Path) -> int:
+    configs = []
+    if work.exists():
+        for path in work.rglob("*"):
+            if (path.is_file() and path.name in RECOVERY_NAMES
+                    and "instances" in path.parts):
+                configs.append(path)
+    bad = [p for p in configs if not keys.permissions(p)["owner_only"]]
+    print("SEC_RECOVERY_CONFIG_FILES: " + str(len(configs)))
+    print("SEC_RECOVERY_CONFIG_ALL_OWNER_ONLY: " + ("1" if not bad else "0"))
+    for path in bad:
+        print("SEC_RECOVERY_CONFIG_NOT_OWNER_ONLY: " + str(path))
+    return 1 if not bad else 0
 
 
 def cleanup_workdir(work: Path) -> int:
@@ -174,7 +247,15 @@ def cleanup_workdir(work: Path) -> int:
     print("SEC_CLEANUP_KEY_FILES_REMOVED: " + str(removed_keys))
     print("SEC_CLEANUP_INSTANCE_DIRS_ABSENT: " + ("1" if remaining_dirs == 0 else "0"))
     print("SEC_CLEANUP_KEY_FILES_ABSENT: " + ("1" if remaining_keys == 0 else "0"))
-    return 1 if remaining_dirs == 0 and remaining_keys == 0 else 0
+    remaining_configs = 0
+    if work.exists():
+        remaining_configs = sum(
+            1 for p in work.rglob("*")
+            if p.is_file() and p.name in RECOVERY_NAMES and "instances" in p.parts)
+    print("SEC_CLEANUP_RECOVERY_CONFIGS_ABSENT: "
+          + ("1" if remaining_configs == 0 else "0"))
+    return 1 if (remaining_dirs == 0 and remaining_keys == 0
+                 and remaining_configs == 0) else 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -192,13 +273,15 @@ def main(argv=None) -> int:
     work = (ROOT / args.work_dir).resolve()
     if not str(work).startswith(str(ROOT)):
         raise SystemExit("work dir must stay inside the repository")
-    print("SEC_WORK_DIR: " + str(work))
+    print("SEC_WORK_DIR: " + str(work.relative_to(ROOT)))
     secret_hits, extension_hits = check_tracked_secrets()
     ignore_checks = check_gitignore()
+    external_ok = check_external_kek(work)
     permissions_ok = check_permissions(work)
+    recovery_ok = check_recovery_configs(work)
     cleanup_ok = cleanup_workdir(work)
     passed = (secret_hits == 0 and extension_hits == 0 and ignore_checks == 2
-              and permissions_ok and cleanup_ok)
+              and external_ok and permissions_ok and recovery_ok and cleanup_ok)
     print("SEC_RESULT: " + ("PASS" if passed else "FAIL"))
     return 0 if passed else 1
 

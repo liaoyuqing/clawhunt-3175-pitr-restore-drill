@@ -142,10 +142,11 @@ RESTORE_PG_BIN_DIR=C:\pgsql16\bin       # 可省略；未设自动探测
 RESTORE_PG_ARCHIVE_DIR=var/drill/native/wal  # 可省略；drill 默认此目录并自动创建
 RESTORE_PG_DRILL_WORK=var/drill/native # 可省略；pg_native_drill 工作目录
 RESTORE_DRILL_ALLOW_LOGICAL=1          # 只有显式设为 1 才允许 SQLite 逻辑演示
-RESTORE_DUMP_KEY=...                   # dump 口令，或改用 --key-file / --dump-key
+RESTORE_DUMP_KEY=...                   # dump 口令，或改用仓库外的 --key-file
+RESTORE_KEK_FILE=%USERPROFILE%/drill-secrets/kek.key  # 本地 KEK 必须显式且仓库外；或配 KMS
 ```
 
-凭据只从环境变量或 `--key-file` 读取，不写进仓库任何文件，也不出现在日志里。
+凭据只从环境变量或仓库外的 `--key-file` 读取；仓库与工作目录不存任何密钥，也不出现在日志里。
 
 ## 逻辑 dump 容器与口令
 
@@ -159,7 +160,7 @@ RESTORE_DUMP_KEY=...                   # dump 口令，或改用 --key-file / --
 ```bash
 # 解封 + 逐字节比对 + pg_restore --list（原始输出落 docs/evidence/pg-restore-list.log）
 python scripts/check_dump_container.py --dump var/drill/pg-backups/bucket/test/pg-dump-<日期>.dump.enc \
-    --key-file var/drill/dump.key --list-log docs/evidence/pg-restore-list.log
+    --key-file "$USERPROFILE/drill-secrets/dump.key" --list-log docs/evidence/pg-restore-list.log
 ```
 
 口令文件必须仅属主可读（0600 / Windows 单 ACE）：`rlib/keys.py` 的 `write_key_file` 创建时
@@ -186,7 +187,7 @@ python examples/quickstart.py           # 零前置最小样例（脚本内约 0
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志与截图
 # 可选：额外在可达的 PostgreSQL 上复跑（设置 RESTORE_PG_*），并在本机归档机上产真 -Fc：
 # RESTORE_FC_PG_PORT=55433 python scripts/run_evidence.py
-python -m pytest tests -ra              # 41 个用例，其中 1 个需 RESTORE_PG_* / PG16 归档才跑
+python -m pytest tests -ra              # 46 个用例，其中 1 个需 RESTORE_PG_* / PG16 归档才跑
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →

@@ -1,6 +1,6 @@
 $ python scripts/check_key_file.py
 
-KEY_FILE: var\drill\dump.key.check
+KEY_FILE: E:\Temp\clawhunt-3175-key-y8_giy0n\dump.key.check
 KEY_BYTES: 50
 KEY_SECRET_ON_COMMAND_LINE: 0
 KEY_SECRET_IN_OUTPUT: 0
@@ -12,18 +12,18 @@ KEY_ACL_OWNER_SID: S-1-5-21-761034419-451167393-828766392-500
 KEY_ACL_ACE: S-1-5-21-761034419-451167393-828766392-500 allow 0x00120089 inherited=0
 KEY_NON_OWNER_ALLOW: 0
 KEY_OWNER_ONLY: 1
-KEY_ACL_RAW: var\drill\dump.key.check WIN-CSK7PM8R800\Administrator:(R)
+KEY_ACL_RAW: E:\Temp\clawhunt-3175-key-y8_giy0n\dump.key.check WIN-CSK7PM8R800\Administrator:(R)
 KEY_ACL_RAW: Successfully processed 1 files; Failed processing 0 files
 KEY_GUARD_ACCEPTS: 1
 KEY_READ_MATCH: 1
-KEY_FINGERPRINT: sha256:530cc684feb4cd6e
+KEY_FINGERPRINT: sha256:449f20784cdcdd04
 KEY_LOOSENED_OWNER_ONLY: 0
 KEY_LOOSENED_NON_OWNER_ALLOW: 1
 KEY_LOOSENED_ALLOW_ACE: S-1-1-0 0x00120089
 KEY_GUARD_REFUSED: 1
-KEY_GUARD_ERROR: key file var\drill\dump.key.check is readable by S-1-1-0; run chmod 600 on it (Windows: icacls <file> /inheritance:r /grant:r %USERNAME%:R) before running the drill
+KEY_GUARD_ERROR: key file E:\Temp\clawhunt-3175-key-y8_giy0n\dump.key.check is readable by S-1-1-0; run chmod 600 on it (Windows: icacls <file> /inheritance:r /grant:r %USERNAME%:R) before running the drill
 KEY_FILE_REMOVED: 1
 RESULT: key file is owner-only and the guard refuses it once another principal can read it
 
-ELAPSED_SECONDS=0.339
+ELAPSED_SECONDS=0.212
 EXIT=0

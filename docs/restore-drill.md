@@ -46,7 +46,7 @@
 | 5 | 一致性校验（PASS 判据） | `python ops/restore/verify_restore.py --snapshot var/drill/snapshot.json --instance <DRILL> --out-json docs/evidence/verify-pass.json --out-md docs/evidence/verify-pass.md` | 1–5 分钟 | 0.326 秒 |
 | 6 | 负向演示：删 1 行 | `python ops/restore/drill_break.py --instance <DRILL> --table audit_events --mode delete-row` | < 1 秒 | 0.127 秒 |
 | 7 | 校验必须 FAIL 并指出表名 | `python ops/restore/verify_restore.py --snapshot var/drill/snapshot.json --instance <DRILL> --out-json docs/evidence/verify-fail.json` | 1–5 分钟 | 0.127 秒 |
-| 8 | 逻辑恢复抽检（可选） | `bash ops/restore/logical_restore.sh --env test --date <YYYY-MM-DD> --new-instance-name <DRILL>-logical --key-file var/drill/dump.key` | 1–5 分钟 | 0.143 秒 |
+| 8 | 逻辑恢复抽检（可选） | `bash ops/restore/logical_restore.sh --env test --date <YYYY-MM-DD> --new-instance-name <DRILL>-logical --key-file "$USERPROFILE/drill-secrets/dump.key"` | 1–5 分钟 | 0.143 秒 |
 | 9 | 删除临时实例 | `bash ops/restore/delete_instance.sh --instance <DRILL>` | < 1 秒 | 0.097 秒 |
 | 10 | 填写演练记录（第 7 节模板） | — | 5 分钟 | — |
 
@@ -257,17 +257,20 @@ key_id(n) + wrapped_len(4) + wrapped_dek(m) + nonce(12) + AES-256-GCM 密文与 
 数据用随机 32 字节 DEK 加密，DEK 再由 KEK 包裹；key_id 与 wrapped_dek 都在头部，
 头部同时作为 AEAD associated data，改 key_id、wrapped_dek 或 nonce 都会失败关闭。
 
-- **本地 KEK（仅演练/单机）**：`RESTORE_KEK_FILE` 指向 owner-only 的 base64 32 字节 KEK，
-  默认 `var/drill/kek.key`；首次加密自动创建并通过 `keys.write_key_file` 收紧 ACL。
-- **生产 KEK（KMS/HSM）**：设 `RESTORE_KMS_KEY_ID` 和 `RESTORE_KMS_WRAP_CMD`/
+- **本地 KEK（仅演练/单机）**：必须显式设置 `RESTORE_KEK_FILE`，指向仓库目录之外、
+  owner-only 的 base64 32 字节 KEK。没有默认路径；未设置且未配置 KMS 时直接报错退出，
+  不会在 `var/` 或仓库内静默创建密钥。显式外部路径首次加密时自动创建并收紧 ACL；
+  若路径落在仓库内（含 `var/`），脚本比较 realpath 后直接拒绝。
+- **生产 KEK（KMS/HSM）**：设齐 `RESTORE_KMS_KEY_ID`、`RESTORE_KMS_WRAP_CMD`、
   `RESTORE_KMS_UNWRAP_CMD`，命令从 stdin 读一个 base64、向 stdout 写一个 base64，
-  可接 `aws kms encrypt/decrypt`、Vault Transit 或 HSM 包装命令。
-- 本机离线演示用 `scripts/mock_kms.py`（另一个本地 KEK 文件模拟 KMS）：
+  可接 `aws kms encrypt/decrypt`、Vault Transit 或 HSM 包装命令。KMS 模式优先于本地 KEK，
+  wrap/unwrap 必须成对配置，只给一个会在写容器前失败。
+- 本机离线演示用 `scripts/mock_kms.py`（另一个仓库外的本地 KEK 文件模拟 KMS）：
 
   ```bash
   export RESTORE_KMS_KEY_ID=mock-kms
-  export RESTORE_KMS_WRAP_CMD='python scripts/mock_kms.py wrap --key-file var/drill/kms.key'
-  export RESTORE_KMS_UNWRAP_CMD='python scripts/mock_kms.py unwrap --key-file var/drill/kms.key'
+  export RESTORE_KMS_WRAP_CMD='python scripts/mock_kms.py wrap --key-file %TEMP%/clawhunt-kms.key'
+  export RESTORE_KMS_UNWRAP_CMD='python scripts/mock_kms.py unwrap --key-file %TEMP%/clawhunt-kms.key'
   ```
 
 旧 `RSTOR3`（口令 + PBKDF2）与 `RSTOR2`/`RSTOR1` 仍可解，兼容旧桶对象。
@@ -281,15 +284,15 @@ key_id(n) + wrapped_len(4) + wrapped_dek(m) + nonce(12) + AES-256-GCM 密文与 
 
 威胁模型：本地 KEK 文件只防**其他本机用户**读取，不能防同一用户被入侵、管理员权限
 或备份/调试绕过；已解密的明文和运行中进程内存不在信封防护范围。生产环境必须把 KEK
-放 KMS/HSM（`RESTORE_KMS_*`），再加平台 ACL 与审计；`var/drill/kek.key` 只用于演练/单机，
-不得作为生产密钥方案。
+放 KMS/HSM（`RESTORE_KMS_*`），再加平台 ACL 与审计。本地 KEK 只用于演练/单机，
+且必须在仓库外显式指定；仓库/工作目录不存任何 KEK 或口令文件，不得作为生产密钥方案。
 
 自检容器（会打印 SEALED_* / DECRYPTED_* 与 `ROUNDTRIP_BYTES_EQUAL: 1`，再把解密产物
 交给 `pg_restore --list`，原始输出落到 `docs/evidence/pg-restore-list.log`）：
 
 ```bash
 python scripts/check_dump_container.py --dump var/drill/pg-backups/bucket/test/pg-dump-<日期>.dump.enc \
-    --key-file var/drill/dump.key --list-log docs/evidence/pg-restore-list.log
+    --key-file "$USERPROFILE/drill-secrets/dump.key" --list-log docs/evidence/pg-restore-list.log
 ```
 
 口令走 `--key-file` 或 `RESTORE_DUMP_KEY`，两种方式都**不上命令行、不进日志、不进正文**。
@@ -303,8 +306,9 @@ python scripts/check_key_file.py    # 建合规 key → 回读 ACL → 读通 �
 
 ### 11.1 密钥与临时实例隔离、cleanup 自检（CI 门禁）
 
-本地 KEK、口令/KEK 文件和演练实例目录都只放在 `var/drill/` 下；`var/`、`*.key` 已在
-`.gitignore`，不会进仓库。每次演练结束必须跑：
+演练实例目录放在 `var/drill/`（gitignored）；KEK 与口令文件**不放在仓库或工作目录**，
+必须由 `RESTORE_KEK_FILE` / `RESTORE_DUMP_KEY` 指向仓库外的临时目录或 KMS。
+`var/`、`*.key` 仍被 `.gitignore` 忽略，作为额外防线，而不是允许存密钥。每次演练结束必须跑：
 
 ```bash
 python scripts/security_selfcheck.py --work-dir var/drill
@@ -316,13 +320,18 @@ python scripts/security_selfcheck.py --work-dir var/drill
 - `SEC_SECRET_PATTERN_HITS: 0`、`SEC_EXTENSION_HITS: 0`：`git grep` 跟踪文件无私钥/云 token，
   `.pem`/`.key`/`.p12`/`id_rsa` 等扩展名/文件名黑名单为空；
 - `SEC_GITIGNORE_VAR: 1`、`SEC_GITIGNORE_KEY: 1`：`var/` 与 `*.key` 确实被忽略；
+- `SEC_KEY_FILES_IN_WORK: 0`、`SEC_KEK_OUTSIDE_REPO: 1`、`SEC_KEK_OWNER_ONLY: 1`：
+  工作目录无密钥文件，显式 KEK 路径在仓库外且仅属主可读；
 - `SEC_PERM_DIR_OWNER_ONLY: 1`、`SEC_PERM_INSTANCE_DIR_OWNER_ONLY: 1`、
   `SEC_PERM_KEY_OWNER_ONLY: 1`：新建目录 0700、KEK 文件 0600；Windows 走与 `rlib/keys.py`
   相同的 DACL 枚举（任何非属主 allow ACE 都拒绝）；
-- `SEC_CLEANUP_INSTANCE_DIRS_ABSENT: 1`、`SEC_CLEANUP_KEY_FILES_ABSENT: 1`：cleanup 删除
-  实例目录与本地 KEK 后断言不存在；`SEC_PERM_FIXTURE_REMOVED: 1` 也要求自检夹具不留痕。
+- `SEC_RECOVERY_CONFIG_FIXTURE_OWNER_ONLY: 1`、`SEC_RECOVERY_CONFIG_ALL_OWNER_ONLY: 1`：
+  `postgresql.auto.conf`、`recovery.signal`/`standby.signal` 与 KEK 一样 0600，文件内无口令/DSN；
+- `SEC_CLEANUP_INSTANCE_DIRS_ABSENT: 1`、`SEC_CLEANUP_KEY_FILES_ABSENT: 1`、
+  `SEC_CLEANUP_RECOVERY_CONFIGS_ABSENT: 1`：cleanup 删除实例目录、密钥与 recovery 配置后
+  断言不存在；`SEC_PERM_FIXTURE_REMOVED: 1` 也要求自检夹具不留痕。
 
-生产环境仍必须用 KMS/HSM 与平台 ACL/审计；`var/drill/kek.key` 只用于演练/单机，
+生产环境仍必须用 KMS/HSM 与平台 ACL/审计；本地 KEK 只用于演练/单机，
 `security_selfcheck.py` 只能证明本机隔离，不能替代云平台权限。
 
 为什么 `-Fc` 证据在另一台实例上产出：`pg_dump` 拒绝转储比自己更新的服务器，

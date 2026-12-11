@@ -594,6 +594,62 @@ def test_rstor4_kms_envelope_roundtrip_and_tamper(tmp_path, monkeypatch):
         decrypt_bytes(bytes(tampered))
 
 
+def test_rstor4_requires_an_explicit_external_kek(tmp_path, monkeypatch):
+    """There is no default KEK path: absence must fail before creating a key."""
+    monkeypatch.delenv("RESTORE_KEK_FILE", raising=False)
+    monkeypatch.delenv("RESTORE_KMS_WRAP_CMD", raising=False)
+    monkeypatch.delenv("RESTORE_KMS_UNWRAP_CMD", raising=False)
+    with pytest.raises(BackendError, match="no KEK configured"):
+        encrypt_bytes(b"payload")
+    assert not (Path(ROOT) / "var" / "drill" / "kek.key").exists()
+
+
+def test_rstor4_rejects_a_kek_inside_the_repository(tmp_path, monkeypatch):
+    """RESTORE_KEK_FILE inside the repo is refused even under var/."""
+    inside = Path(ROOT) / "var" / "drill" / "must-not-exist.key"
+    monkeypatch.setenv("RESTORE_KEK_FILE", str(inside))
+    monkeypatch.delenv("RESTORE_KMS_WRAP_CMD", raising=False)
+    monkeypatch.delenv("RESTORE_KMS_UNWRAP_CMD", raising=False)
+    with pytest.raises(BackendError, match="outside the repository"):
+        encrypt_bytes(b"payload")
+    assert not inside.exists()
+
+
+def test_rstor4_external_kek_is_created_owner_only(tmp_path, monkeypatch):
+    """An explicit external path is accepted and the key is 0600/owner-only."""
+    kek = tmp_path / "kek.key"
+    monkeypatch.setenv("RESTORE_KEK_FILE", str(kek))
+    monkeypatch.delenv("RESTORE_KMS_WRAP_CMD", raising=False)
+    monkeypatch.delenv("RESTORE_KMS_UNWRAP_CMD", raising=False)
+    blob = encrypt_bytes(b"payload")
+    assert crypto.describe_envelope(blob)["key_id"].startswith("local:")
+    assert kek.exists()
+    assert keys.permissions(kek)["owner_only"] is True
+    if os.name != "nt":
+        assert stat.S_IMODE(kek.stat().st_mode) & 0o077 == 0
+
+
+def test_recovery_config_is_owner_only_and_has_no_credentials(tmp_path):
+    """postgresql.auto.conf/recovery.signal are owner-only and contain no DSN."""
+    from rlib.providers.local_pg import LocalPgProvider
+    settings = load_settings(env="test", backend="postgres")
+    provider = LocalPgProvider(settings)
+    data = tmp_path / "data"
+    data.mkdir()
+    archive = tmp_path / "wal archive"
+    archive.mkdir()
+    provider._write_recovery_config(data, 5544, utc_now(), str(archive))
+    auto = data / "postgresql.auto.conf"
+    signal = data / "recovery.signal"
+    assert keys.permissions(auto)["owner_only"] is True
+    assert keys.permissions(signal)["owner_only"] is True
+    text = auto.read_text(encoding="utf-8").lower()
+    for forbidden in ("password", "pgpassword", "postgresql://", "postgres://"):
+        assert forbidden not in text
+    if os.name != "nt":
+        assert stat.S_IMODE(auto.stat().st_mode) & 0o077 == 0
+
+
 def test_rstor4_requires_the_kms_unwrap_command(tmp_path, monkeypatch):
     """A KMS-wrapped container must not silently fall back to a local KEK."""
     kms_key = tmp_path / "kms.key"
@@ -602,10 +658,26 @@ def test_rstor4_requires_the_kms_unwrap_command(tmp_path, monkeypatch):
                                     "--key-file", str(kms_key)])
     monkeypatch.setenv("RESTORE_KMS_KEY_ID", "mock-kms")
     monkeypatch.setenv("RESTORE_KMS_WRAP_CMD", wrap)
+    unwrap = subprocess.list2cmdline([sys.executable, str(script), "unwrap",
+                                      "--key-file", str(kms_key)])
+    monkeypatch.setenv("RESTORE_KMS_UNWRAP_CMD", unwrap)
     blob = encrypt_bytes(b"KMS payload")
     monkeypatch.delenv("RESTORE_KMS_UNWRAP_CMD", raising=False)
     with pytest.raises(BackendError, match="RESTORE_KMS_UNWRAP_CMD"):
         decrypt_bytes(blob)
+
+
+def test_rstor4_requires_a_complete_kms_command_pair(tmp_path, monkeypatch):
+    """Half-configured KMS must fail before writing an unreadable container."""
+    kms_key = tmp_path / "kms.key"
+    script = ROOT / "scripts" / "mock_kms.py"
+    wrap = subprocess.list2cmdline([sys.executable, str(script), "wrap",
+                                    "--key-file", str(kms_key)])
+    monkeypatch.setenv("RESTORE_KMS_WRAP_CMD", wrap)
+    monkeypatch.delenv("RESTORE_KMS_UNWRAP_CMD", raising=False)
+    monkeypatch.delenv("RESTORE_KEK_FILE", raising=False)
+    with pytest.raises(BackendError, match="only one is set"):
+        encrypt_bytes(b"payload")
 
 
 def test_legacy_dump_container_is_still_readable():

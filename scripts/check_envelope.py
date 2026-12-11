@@ -10,14 +10,16 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ops" / "restore"))
 
-from rlib import crypto  # noqa: E402
+from rlib import crypto, keys  # noqa: E402
 from rlib.errors import BackendError  # noqa: E402
 
 
@@ -34,10 +36,21 @@ def tamper_offset(blob: bytes) -> int:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="check_envelope.py")
-    parser.add_argument("--work-dir", default="var/drill/envelope")
+    parser.add_argument("--work-dir", default="",
+                        help="explicit external scratch directory; defaults to a temp dir outside the repo")
     args = parser.parse_args(argv)
-    work = Path(args.work_dir)
-    work.mkdir(parents=True, exist_ok=True)
+    if args.work_dir:
+        work = Path(args.work_dir).expanduser().resolve()
+        try:
+            work.relative_to(ROOT)
+        except ValueError:
+            pass
+        else:
+            raise SystemExit("KEK scratch dir must be outside the repository: " + str(work))
+        work.mkdir(parents=True, exist_ok=True)
+    else:
+        work = Path(tempfile.mkdtemp(prefix="clawhunt-3175-envelope-"))
+    print("KEK_WORK_DIR_OUTSIDE_REPO: 1")
     os.environ["RESTORE_KEK_FILE"] = str(work / "kek.key")
     os.environ.pop("RESTORE_KMS_WRAP_CMD", None)
     os.environ.pop("RESTORE_KMS_UNWRAP_CMD", None)
@@ -97,6 +110,9 @@ def main(argv=None) -> int:
     print("LEGACY_RSTOR3_ROUNDTRIP: " + ("1" if legacy_ok else "0"))
     good = (local_ok and local_refused == 1 and kms_ok
             and kms_refused == 1 and missing_refused == 1 and legacy_ok)
+    for name in ("kek.key", "kms.key"):
+        keys.discard(work / name)
+    shutil.rmtree(work, ignore_errors=True)
     print("RESULT: " + ("PASS" if good else "FAIL"))
     return 0 if good else 1
 

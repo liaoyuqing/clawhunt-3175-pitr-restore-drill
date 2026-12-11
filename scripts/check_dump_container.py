@@ -18,7 +18,7 @@ decrypt_bytes returns it byte for byte, and pg_restore reads the result.
 
 Usage:
     python scripts/check_dump_container.py \
-        --dump docs/evidence/pg-dump-fc.dump --key-file var/drill/dump.key
+        --dump docs/evidence/pg-dump-fc.dump --key-file "$USERPROFILE/drill-secrets/dump.key"
 """
 
 from __future__ import annotations

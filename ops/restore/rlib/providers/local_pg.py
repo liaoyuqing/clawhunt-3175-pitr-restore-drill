@@ -26,6 +26,7 @@ from pathlib import Path
 from ..adapters import PgAdapter, quote_ident
 from ..config import Settings
 from ..errors import BackendError, UsageError
+from .. import keys
 from ..fsutil import remove_tree
 from ..pgcluster import PgCluster, free_port, restore_command
 from ..timeutil import iso_utc
@@ -294,11 +295,16 @@ class LocalPgProvider(Provider):
             "recovery_target_timeline = 'latest'",
             "hot_standby = 'on'",
         ]
-        with (data / "postgresql.auto.conf").open("a", encoding="utf-8") as handle:
-            handle.write("\n# drill native point-in-time recovery\n")
-            for line in lines:
-                handle.write(line + "\n")
-        (data / "recovery.signal").write_text("", encoding="utf-8")
+        auto_conf = data / "postgresql.auto.conf"
+        existing = auto_conf.read_text(encoding="utf-8") if auto_conf.exists() else ""
+        if existing and not existing.endswith("\n"):
+            existing += "\n"
+        payload = existing + "\n# drill native point-in-time recovery\n" + "".join(
+            line + "\n" for line in lines)
+        # owner-only from creation: the recovery config can reveal the archive
+        # path and target timestamp even though it carries no password/DSN.
+        keys.write_private_file(auto_conf, payload)
+        keys.write_private_file(data / "recovery.signal", "")
 
     def _finalize(self, name: str, meta: dict, normalized) -> None:
         pending = self._pending_meta.get(name)

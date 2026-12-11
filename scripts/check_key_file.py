@@ -25,9 +25,11 @@ from __future__ import annotations
 import argparse
 import os
 import secrets
+import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,14 +69,25 @@ def build_parser() -> argparse.ArgumentParser:
         prog="check_key_file.py",
         description="test the owner-only guard on the dump passphrase file",
     )
-    parser.add_argument("--path", default="var/drill/dump.key.check",
-                        help="scratch key file written by this check")
+    parser.add_argument("--path", default="",
+                        help="explicit external scratch key file; defaults to a temp dir outside the repo")
     return parser
 
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
-    path = Path(args.path)
+    temp_dir = None
+    if args.path:
+        path = Path(args.path).expanduser().resolve()
+        try:
+            path.relative_to(ROOT)
+        except ValueError:
+            pass
+        else:
+            raise SystemExit("scratch key must be outside the repository: " + str(path))
+    else:
+        temp_dir = Path(tempfile.mkdtemp(prefix="clawhunt-3175-key-"))
+        path = temp_dir / "dump.key.check"
     secret = secrets.token_hex(24)
     keys.write_key_file(path, secret)
     print("KEY_FILE: " + str(path))
@@ -118,6 +131,8 @@ def main(argv=None) -> int:
     print("KEY_GUARD_ERROR: " + (error or "-"))
     remove_key_file(path)
     print("KEY_FILE_REMOVED: " + ("1" if not path.exists() else "0"))
+    if temp_dir is not None:
+        shutil.rmtree(temp_dir, ignore_errors=True)
     if not refused or not report["owner_only"]:
         print("RESULT: FAIL the key file guard did not hold")
         return 1

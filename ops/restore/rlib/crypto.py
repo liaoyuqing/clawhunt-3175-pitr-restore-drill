@@ -51,7 +51,7 @@ DEK_LEN = 32
 KEY_ID_MAX = 255
 LOCAL_WRAP_PREFIX = b"L1"
 LOCAL_KEK_ENV = "RESTORE_KEK_FILE"
-LOCAL_KEK_DEFAULT = "var/drill/kek.key"
+REPO_ROOT = Path(__file__).resolve().parents[3]
 KMS_KEY_ID_ENV = "RESTORE_KMS_KEY_ID"
 KMS_WRAP_ENV = "RESTORE_KMS_WRAP_CMD"
 KMS_UNWRAP_ENV = "RESTORE_KMS_UNWRAP_CMD"
@@ -106,18 +106,42 @@ def _b64decode_text(text: str, what: str) -> bytes:
 
 
 def _kek_path() -> Path:
-    return Path(os.environ.get(LOCAL_KEK_ENV, LOCAL_KEK_DEFAULT))
+    """Return the explicit, external local KEK path or fail closed.
+
+    There is deliberately no default: a KEK inside the repository (even in
+    gitignored ``var/``) is copied by a careless archive or shared checkout.
+    Operators must point ``RESTORE_KEK_FILE`` at an owner-only path outside
+    the repository, or configure a KMS command.
+    """
+    value = os.environ.get(LOCAL_KEK_ENV, "").strip()
+    if not value:
+        raise BackendError(
+            "RSTOR4 has no KEK configured: set " + LOCAL_KEK_ENV
+            + " to an explicit owner-only path OUTSIDE the repository, or set "
+            + KMS_WRAP_ENV + "/" + KMS_UNWRAP_ENV
+            + " for a KMS/HSM. There is no default KEK path.")
+    path = Path(value).expanduser().resolve()
+    try:
+        path.relative_to(REPO_ROOT)
+    except ValueError:
+        return path
+    raise BackendError(
+        LOCAL_KEK_ENV + " must point outside the repository: " + str(path)
+        + " is inside " + str(REPO_ROOT)
+        + "; use %USERPROFILE% or a temporary directory outside the repo. "
+        + "Repositories and work directories must never contain KEK material.")
 
 
 def _local_kek(create: bool) -> bytes:
-    """Read the local owner-only KEK, creating a random one for encryption."""
+    """Read the local owner-only KEK, creating it only at an explicit external path."""
     from . import keys
     path = _kek_path()
     if not path.exists():
         if not create:
             raise BackendError(
                 "local KEK file not found: " + str(path)
-                + "; set " + LOCAL_KEK_ENV + " or provide " + KMS_UNWRAP_ENV)
+                + "; set " + LOCAL_KEK_ENV + " to an external owner-only path "
+                + "or provide " + KMS_UNWRAP_ENV)
         keys.write_key_file(path, _b64encode(os.urandom(DEK_LEN)))
     text = keys.read_key_file(path).strip()
     raw = _b64decode_text(text, "local KEK file " + str(path))
@@ -270,6 +294,13 @@ def _encrypt_rstor4(data: bytes) -> bytes:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     dek = os.urandom(DEK_LEN)
     wrap_cmd = os.environ.get(KMS_WRAP_ENV, "").strip()
+    unwrap_cmd = os.environ.get(KMS_UNWRAP_ENV, "").strip()
+    # KMS mode is all-or-nothing: a blob wrapped by a KMS must stay unwrappable
+    # by the same deployment, so a half-configured pair fails before writing.
+    if bool(wrap_cmd) != bool(unwrap_cmd):
+        raise BackendError(
+            "RSTOR4 KMS mode needs both " + KMS_WRAP_ENV + " and "
+            + KMS_UNWRAP_ENV + "; only one is set")
     if wrap_cmd:
         key_id = (os.environ.get(KMS_KEY_ID_ENV, "").strip() or "kms").encode("utf-8")
         wrapped = _kms_wrap(dek, key_id)

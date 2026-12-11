@@ -1,0 +1,20 @@
+$ python scripts/check_kek_policy.py
+
+KEK_POLICY_WORK_OUTSIDE_REPO: 1
+KEK_UNSET_REFUSED: 1
+KEK_UNSET_ERROR: RSTOR4 has no KEK configured: set RESTORE_KEK_FILE to an explicit owner-only path OUTSIDE the repository, or set RESTORE_KMS_WRAP_CMD/RESTORE_KMS_UNWRAP_CMD for a KMS/HSM. There is no default KEK path.
+KEK_DEFAULT_PATH_ABSENT: 1
+KEK_REPO_PATH_REFUSED: 1
+KEK_REPO_PATH_ERROR: RESTORE_KEK_FILE must point outside the repository: <repo>\var\drill\kek-inside-repo.key is inside <repo>; use %USERPROFILE% or a temporary directory outside the repo. Repositories and work directories must never contain KEK material.
+KEK_REPO_PATH_CREATED: 0
+KEK_EXTERNAL_CREATED: 1
+KEK_EXTERNAL_KEY_ID: local:45ce44a2
+KEK_EXTERNAL_OWNER_ONLY: 1
+KEK_EXTERNAL_ROUNDTRIP: 1
+KEK_KMS_PRIORITY_KEY_ID: mock-kms
+KEK_KMS_ROUNDTRIP: 1
+KEK_KMS_PARTIAL_REFUSED: 1
+RESULT: PASS
+
+ELAPSED_SECONDS=0.827
+EXIT=0

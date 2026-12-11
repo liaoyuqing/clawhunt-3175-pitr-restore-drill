@@ -6,7 +6,7 @@ command line (it shows up in the process list and in shell history) or in a
 log line, so every message in this module describes the *source* of the
 passphrase and a truncated fingerprint, never the value itself:
 
-    KEY_SOURCE: file:var/drill/dump.key (owner-only, sha256:5f1c2a90b7e4d316)
+    KEY_SOURCE: file:%USERPROFILE%/drill-secrets/dump.key (owner-only, sha256:5f1c2a90b7e4d316)
 
 On POSIX the file mode must leave group and other without any bit (0600). On
 Windows an inherited ACE would grant read access to every account that
@@ -57,16 +57,19 @@ def restrict(path) -> None:
         os.chmod(path, 0o600)
 
 
-def write_key_file(path, secret: str) -> Path:
-    """Create a passphrase file that only the owner can read."""
+def write_private_file(path, text: str) -> Path:
+    """Create an owner-only file (0600) for a key or a recovery config.
+
+    The file is created with 0600 from the start and the ACL is restricted
+    before the caller can use it. Recovery configs can contain the archive
+    path and target timestamp, so they get the same treatment as key files.
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         try:
             path.unlink()
         except PermissionError:
-            # a key file that only grants owner read access also denies the
-            # owner the right to replace it; widen just enough to unlink
             if os.name == "nt":
                 subprocess.run(["icacls", str(path), "/grant:r",
                                 os.environ.get("USERNAME", "") + ":F"],
@@ -76,12 +79,16 @@ def write_key_file(path, secret: str) -> Path:
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     if hasattr(os, "O_BINARY"):
         flags |= os.O_BINARY
-    # create with 0600 from the start: there is never a window with wide access
     handle = os.open(str(path), flags, 0o600)
     with os.fdopen(handle, "w", encoding="utf-8") as stream:
-        stream.write(secret + "\n")
+        stream.write(text)
     restrict(path)
     return path
+
+
+def write_key_file(path, secret: str) -> Path:
+    """Create a passphrase file that only the owner can read."""
+    return write_private_file(path, secret + "\n")
 
 
 def discard(path) -> None:
