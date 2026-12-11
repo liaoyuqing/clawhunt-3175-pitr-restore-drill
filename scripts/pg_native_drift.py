@@ -28,8 +28,11 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="pg_native_drift.py")
     parser.add_argument("--work", default="var/drill/native")
     parser.add_argument("--port", type=int, default=5433)
+    parser.add_argument("--archive-dir", default=None,
+                        help="WAL archive (default <work>/wal; env RESTORE_PG_ARCHIVE_DIR)")
     args = parser.parse_args(argv)
     work = ROOT / args.work
+    archive = Path(args.archive_dir) if args.archive_dir else work / "wal"
     cluster = PgCluster(work / "source" / "data", port=args.port)
     db = "restore_drill_test_source"
 
@@ -78,7 +81,7 @@ def main(argv=None) -> int:
                              " FROM pg_stat_archiver", dbname=db)[0]
     print("ARCHIVER: count=" + archived[0] + " failed=" + archived[1]
           + " last=" + archived[2])
-    archive_dir = work / "wal"
+    archive_dir = archive
     deadline = time.time() + 30
     while time.time() < deadline:
         files = [p for p in archive_dir.iterdir() if p.is_file()]

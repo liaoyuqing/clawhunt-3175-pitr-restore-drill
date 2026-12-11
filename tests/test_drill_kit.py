@@ -872,3 +872,29 @@ def test_cloud_stub_needs_the_simulated_flag(tmp_path):
             raise AssertionError("the cloud stub must refuse without --allow-simulated")
     assert code == 4
     assert "STUB_GUARD require_allow_simulated=1 without_flag_exit=4" in buffer.getvalue()
+
+
+def test_native_drill_help_documents_default_dirs_and_fallbacks():
+    """--help must expose the work/archive defaults and the explicit logical flag."""
+    proc = subprocess.run([sys.executable, "scripts/pg_native_drill.py", "--help"],
+                          cwd=str(ROOT), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=60)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "var/drill/native" in proc.stdout
+    assert "RESTORE_PG_ARCHIVE_DIR" in proc.stdout
+    assert "--allow-logical" in proc.stdout
+    assert "{sqlite,postgres,cloud}" in proc.stdout
+
+
+def test_native_drill_refuses_missing_pg_without_silent_fallback(tmp_path):
+    """An explicit bad bin dir must exit non-zero, not replay a dump."""
+    work = tmp_path / "native"
+    proc = subprocess.run(
+        [sys.executable, "scripts/pg_native_drill.py", "--work", str(work),
+         "--bin-dir", str(tmp_path / "no-pg16")],
+        cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8",
+        errors="replace", timeout=60)
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+    assert "NATIVE_PG_PREFLIGHT: FAIL" in proc.stdout
+    assert "QUICKSTART" not in proc.stdout
+    assert (work / "wal").is_dir()

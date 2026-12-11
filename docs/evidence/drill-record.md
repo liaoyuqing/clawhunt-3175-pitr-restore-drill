@@ -10,21 +10,21 @@
 | 演练日期 | 2026-12-12 |
 | 环境 | test |
 | 后端 | PostgreSQL 16.4，物理基础备份 + 归档 WAL 回放 |
-| 目标时间点 | 2026-12-12T01:46:04.328909+08:00 |
-| 目标时间点（UTC） | 2026-12-11T17:46:04.328909Z |
-| 临时实例 | pgdrill-174610（独立 data 目录，端口 5434） |
-| 基础备份 | base-20261211T174554Z（pg_basebackup -X stream） |
-| 基础备份耗时/体积 | 4.625 秒 / 49858153 字节 / 1302 个文件 |
-| 恢复动作分段 | 复制 6.031 + 启动 2.141 + 回放 3.016 + 等到 promote 0.875 = 12.063 秒 |
-| 恢复耗时（进程端到端） | 12.369 秒（含进程启动/收尾约 0.306 秒；不含 26-pg-verify 的 2.123 秒） |
-| RTO 目标 | 不超过 2 小时；这里的 12.369 秒只是**恢复动作**实测（同机、同 PG 版本、备份已在本地），不是生产 RTO |
+| 目标时间点 | 2026-12-12T05:29:13.203101+08:00 |
+| 目标时间点（UTC） | 2026-12-11T21:29:13.203101Z |
+| 临时实例 | pgdrill-212915（独立 data 目录） |
+| 基础备份 | base-20261211T212907Z（pg_basebackup -X stream） |
+| 基础备份耗时/体积 | 2.75 秒 / 49858153 字节 / 1302 个文件 |
+| 恢复动作分段 | 复制 2.421 + 启动/回放至 promote 2.172（启动 1.438 与 promote 0.734 均含在 2.172 内）= 4.593 秒 |
+| 恢复耗时（进程端到端） | 6.78 秒（provider 记 6.399 秒；含进程与 provider 收尾约 2.19 秒；不含 26-pg-verify 的 1.081 秒） |
+| RTO 目标 | 不超过 2 小时；这里的 4.593 秒只是**恢复动作**实测（同机、同 PG 版本、备份已在本地），不是生产 RTO |
 | 校验结果 | PASS（8/8 张表通过） |
 | 白名单 | 仅堡垒机网段 10.20.30.0/24 |
 | 失败演示 | 删除 1 行后 FAIL，指出表名 audit_events |
 
 ### 演练实测与生产 RTO 的关系
 
-12.369 秒 = 复制 base backup 6.031 秒 + 启动新实例 2.141 秒 + 回放 3.016 秒 + 等到 promote 0.875 秒 + 进程开销约 0.306 秒；它**不含**审批、从备份库取回、目标实例/网络准备、DNS/连接切换、业务验收，也不含单独的 2.123 秒一致性校验。生产 RTO ≤2 小时按下列预算表计时，不能拿 12.369 秒直接对比：
+4.593 秒 = 复制 base backup 2.421 秒 + 启动/回放至 promote 2.172 秒（启动 1.438 秒与 promote 0.734 秒都包含在 2.172 内）；进程端到端 6.78 秒（provider 记 6.399 秒），其余约 2.19 秒是进程与 provider 收尾开销。它**不含**审批、从备份库取回、目标实例/网络准备、DNS/连接切换、业务验收，也不含单独的 1.081 秒一致性校验。生产 RTO ≤2 小时按下列预算表计时，不能拿 4.593 秒直接对比：
 
 | 生产 RTO 分项 | 预算 |
 | --- | --- |
@@ -44,16 +44,16 @@
 
 | 步骤 | 命令 | 耗时 | 日志 |
 | --- | --- | --- | --- |
-| 20-pg-source | `python scripts/pg_native_source.py --work var/drill/native --port 5433` | 50.101 秒 | docs/evidence/20-pg-source.log |
-| 21-pg-base-backup | `python ops/restore/base_backup.py --env test --backup-dir var/drill/native/backups --json docs/evidence/pg-base-backup.json` | 7.933 秒 | docs/evidence/21-pg-base-backup.log |
-| 22-pg-snapshot-source | `python ops/restore/snapshot_source.py --instance source --backend postgres --out var/drill/native/snapshot.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 2.07 秒 | docs/evidence/22-pg-snapshot-source.log |
-| 23-pg-target-and-drift | `python scripts/pg_native_drift.py --work var/drill/native --port 5433` | 6.799 秒 | docs/evidence/23-pg-target-and-drift.log |
-| 24-pg-pitr-restore | `python ops/restore/pitr_restore.py --env test --backend postgres --target-time 2026-12-12T01:46:04.328909+08:00 --new-instance-name pgdrill-174610 --json docs/evidence/pg-pitr-summary.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 12.369 秒 | docs/evidence/24-pg-pitr-restore.log |
-| 26-pg-verify | `python ops/restore/verify_restore.py --snapshot var/drill/native/snapshot.json --instance pgdrill-174610 --backend postgres --out-json docs/evidence/pg-verify.json --out-md docs/evidence/pg-verify.md --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 2.123 秒 | docs/evidence/26-pg-verify.log |
-| 27-pg-break | `python ops/restore/drill_break.py --instance pgdrill-174610 --backend postgres --table audit_events --mode delete-row --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 1.669 秒 | docs/evidence/27-pg-break.log |
-| 28-pg-verify-fail | `python ops/restore/verify_restore.py --snapshot var/drill/native/snapshot.json --instance pgdrill-174610 --backend postgres --out-json docs/evidence/pg-verify-fail.json --out-md docs/evidence/pg-verify-fail.md --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 1.816 秒 | docs/evidence/28-pg-verify-fail.log |
-| 29-pg-delete | `python ops/restore/delete_instance.py --instance pgdrill-174610 --backend postgres --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 10.613 秒 | docs/evidence/29-pg-delete.log |
-| 30-pg-stop-source | `python scripts/pg_native_stop.py --work var/drill/native --port 5433` | 3.52 秒 | docs/evidence/30-pg-stop-source.log |
+| 20-pg-source | `python scripts/pg_native_source.py --work var/drill/native --port 5433 --bin-dir C:\pgsql16\bin --archive-dir var/drill/native/wal` | 14.499 秒 | docs/evidence/20-pg-source.log |
+| 21-pg-base-backup | `python ops/restore/base_backup.py --env test --backup-dir var/drill/native/backups --json docs/evidence/pg-base-backup.json` | 4.748 秒 | docs/evidence/21-pg-base-backup.log |
+| 22-pg-snapshot-source | `python ops/restore/snapshot_source.py --instance source --backend postgres --out var/drill/native/snapshot.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 1.155 秒 | docs/evidence/22-pg-snapshot-source.log |
+| 23-pg-target-and-drift | `python scripts/pg_native_drift.py --work var/drill/native --port 5433 --archive-dir var/drill/native/wal` | 2.981 秒 | docs/evidence/23-pg-target-and-drift.log |
+| 24-pg-pitr-restore | `python ops/restore/pitr_restore.py --env test --backend postgres --target-time 2026-12-12T05:29:13.203101+08:00 --new-instance-name pgdrill-212915 --json docs/evidence/pg-pitr-summary.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 6.78 秒 | docs/evidence/24-pg-pitr-restore.log |
+| 26-pg-verify | `python ops/restore/verify_restore.py --snapshot var/drill/native/snapshot.json --instance pgdrill-212915 --backend postgres --out-json docs/evidence/pg-verify.json --out-md docs/evidence/pg-verify.md --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 1.081 秒 | docs/evidence/26-pg-verify.log |
+| 27-pg-break | `python ops/restore/drill_break.py --instance pgdrill-212915 --backend postgres --table audit_events --mode delete-row --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 1.056 秒 | docs/evidence/27-pg-break.log |
+| 28-pg-verify-fail | `python ops/restore/verify_restore.py --snapshot var/drill/native/snapshot.json --instance pgdrill-212915 --backend postgres --out-json docs/evidence/pg-verify-fail.json --out-md docs/evidence/pg-verify-fail.md --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 1.203 秒 | docs/evidence/28-pg-verify-fail.log |
+| 29-pg-delete | `python ops/restore/delete_instance.py --instance pgdrill-212915 --backend postgres --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 8.233 秒 | docs/evidence/29-pg-delete.log |
+| 30-pg-stop-source | `python scripts/pg_native_stop.py --work var/drill/native --port 5433` | 0.665 秒 | docs/evidence/30-pg-stop-source.log |
 
 恢复日志摘录见 `docs/evidence/25-pg-recovery.log`（只保留 redo/recovery/promote 行，
 本机回环地址替换为 `<local>`）；机器可读汇总见 `docs/evidence/pg-native-summary.json`。
@@ -84,7 +84,7 @@ TABLE audit_events row_count expected=1200 actual=1199 FAIL
 ## 删除临时实例
 
 ```bash
-bash ops/restore/delete_instance.sh --instance pgdrill-174610
+bash ops/restore/delete_instance.sh --instance pgdrill-212915
 ```
 
 删除实测 `docs/evidence/29-pg-delete.log`：`existed=true`、`status=deleted`、`EXIT=0`；
@@ -93,7 +93,7 @@ bash ops/restore/delete_instance.sh --instance pgdrill-174610
 ## 附：SQLite 离线复跑（次要，不是主证据）
 
 无 PostgreSQL 的机器可执行 `python scripts/run_evidence.py`，同一套校验口径会跑
-`drill-132122`：恢复 1.676 秒（脚本内）/ 2.015 秒（端到端），PASS 8/8，删 1 行后
+`drill-212729`：恢复 0.532 秒（脚本内）/ 0.81 秒（端到端），PASS 8/8，删 1 行后
 FAIL 并点名 `audit_events`。日志见 `docs/evidence/03-pitr-restore.log`、
 `docs/evidence/verify-pass.log`、`docs/evidence/verify-fail.log`。
 
@@ -103,7 +103,7 @@ FAIL 并点名 `audit_events`。日志见 `docs/evidence/03-pitr-restore.log`、
 | --- | --- |
 | 桶对象 | `var/drill/fc-backups/bucket/test/pg-dump-2026-12-11.dump.enc` |
 | 解封后格式 | pg_dump 自定义归档（PGDMP），见 32-fc-dump-container.log |
-| 恢复到的临时库 | fc-logical-192109（RSTOR4 信封） |
+| 恢复到的临时库 | fc-logical-212757（RSTOR4 信封） |
 | 恢复后校验 | PASS（8/8 张表通过） |
 
 `pg_restore --list` 的原始输出见 `docs/evidence/pg-restore-list.log`。

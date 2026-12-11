@@ -41,6 +41,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--work", default="var/drill/native")
     parser.add_argument("--port", type=int, default=5433)
     parser.add_argument("--bin-dir", default=None)
+    parser.add_argument("--archive-dir", default=None,
+                        help="WAL archive (default <work>/wal; env RESTORE_PG_ARCHIVE_DIR)")
     parser.add_argument("--reset", action="store_true", default=True)
     return parser
 
@@ -51,8 +53,10 @@ def main(argv=None) -> int:
     if work.exists():
         remove_tree(work)
     work.mkdir(parents=True)
-    archive = work / "wal"
-    archive.mkdir()
+    archive = Path(args.archive_dir) if args.archive_dir else work / "wal"
+    if archive.exists():
+        remove_tree(archive)
+    archive.mkdir(parents=True, exist_ok=True)
     data = work / "source" / "data"
     port = args.port or free_port([5433, 5434, 5435])
     cluster = PgCluster(data, port=port, bin_dir=args.bin_dir,

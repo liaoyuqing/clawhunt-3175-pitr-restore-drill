@@ -1,8 +1,10 @@
+# 逻辑演示，非 AC1 证据（SQLite，无 PostgreSQL）
+
 $ python examples/quickstart.py
 
 QUICKSTART source_rows=8 snapshot_ok=1 verdict_pass=PASS verdict_fail=FAIL failed_table=audit_events cleanup=1
 QUICKSTART_EXIT=0
-QUICKSTART_ELAPSED_SECONDS=0.46
+QUICKSTART_ELAPSED_SECONDS=0.087
 
-ELAPSED_SECONDS=1.051
+ELAPSED_SECONDS=0.418
 EXIT=0

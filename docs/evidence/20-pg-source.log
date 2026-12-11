@@ -1,4 +1,10 @@
-$ python scripts/pg_native_source.py --work var/drill/native --port 5433
+# backend=postgres
+# work=var/drill/native
+# source=var/drill/native/source
+# archive=var/drill/native/wal
+# instances=var/drill/native/state/instances
+
+$ python scripts/pg_native_source.py --work var/drill/native --port 5433 --bin-dir C:\pgsql16\bin --archive-dir X:\var\drill\native\wal
 
 SOURCE_PORT: 5433
 SOURCE_DATA: X:\var\drill\native\source\data
@@ -6,8 +12,8 @@ WAL_ARCHIVE: X:\var\drill\native\wal
 SERVER: pg_ctl (PostgreSQL) 16.4
 SOURCE_DB: restore_drill_test_source
 SOURCE_ROWS: 1337
-BOOTSTRAP_SECONDS: 15.643
+BOOTSTRAP_SECONDS: 13.965
 SOURCE_STATUS: started
 
-ELAPSED_SECONDS=50.101
+ELAPSED_SECONDS=14.499
 EXIT=0

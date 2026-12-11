@@ -41,9 +41,9 @@
 | --- | --- | --- | --- | --- |
 | 1 | 拍源实例快照（演练前基准） | `python ops/restore/snapshot_source.py --instance source --out var/drill/snapshot.json` | < 1 秒 | 0.169 秒 |
 | 2 | 试运行，只看计划不动数据 | `bash ops/restore/pitr_restore.sh --env test --target-time <TARGET> --new-instance-name <DRILL> --dry-run --json docs/evidence/dry-run.json` | < 1 秒 | 0.144 秒 |
-| 3 | **正式恢复**到新临时实例 | `bash ops/restore/pitr_restore.sh --env test --target-time <TARGET> --new-instance-name <DRILL> --json docs/evidence/pitr-summary.json` | 1–3 分钟（随数据量） | 0.927 秒 |
+| 3 | **正式恢复**到新临时实例 | `bash ops/restore/pitr_restore.sh --env test --target-time <TARGET> --new-instance-name <DRILL> --json docs/evidence/pitr-summary.json` | 1–3 分钟（随数据量） | 0.532 秒 |
 | 4 | 断言白名单只有堡垒机网段 | `python ops/restore/whitelist_check.py --file var/restore/instances/<DRILL>/whitelist.json` | < 1 秒 | 0.108 秒 |
-| 5 | 一致性校验（PASS 判据） | `python ops/restore/verify_restore.py --snapshot var/drill/snapshot.json --instance <DRILL> --out-json docs/evidence/verify-pass.json --out-md docs/evidence/verify-pass.md` | 1–5 分钟 | 0.175 秒 |
+| 5 | 一致性校验（PASS 判据） | `python ops/restore/verify_restore.py --snapshot var/drill/snapshot.json --instance <DRILL> --out-json docs/evidence/verify-pass.json --out-md docs/evidence/verify-pass.md` | 1–5 分钟 | 0.326 秒 |
 | 6 | 负向演示：删 1 行 | `python ops/restore/drill_break.py --instance <DRILL> --table audit_events --mode delete-row` | < 1 秒 | 0.127 秒 |
 | 7 | 校验必须 FAIL 并指出表名 | `python ops/restore/verify_restore.py --snapshot var/drill/snapshot.json --instance <DRILL> --out-json docs/evidence/verify-fail.json` | 1–5 分钟 | 0.127 秒 |
 | 8 | 逻辑恢复抽检（可选） | `bash ops/restore/logical_restore.sh --env test --date <YYYY-MM-DD> --new-instance-name <DRILL>-logical --key-file var/drill/dump.key` | 1–5 分钟 | 0.143 秒 |
@@ -63,19 +63,43 @@ promote、再接受校验连接。源集群只被读取，恢复全程在另一�
 SQLite 后端没有 WAL，仍用「基础备份 + 变更日志回放」物化实例（`rlib/replay.py`），
 只用于无 PostgreSQL 环境的离线复跑；正文与记录都以 PostgreSQL 16 原生演练为主证据。
 
+### 3.2 原生 AC1 一键命令与默认目录
+
+干净机器上不需要先设任何路径，直接：
+
+```bash
+python scripts/pg_native_drill.py
+```
+
+默认目录（相对仓库根，脚本自动创建）：
+
+| 用途 | 默认值 | 覆盖变量/参数 |
+| --- | --- | --- |
+| 演练工作目录 | `var/drill/native` | `--work` / `RESTORE_PG_DRILL_WORK` |
+| 源集群 data | `var/drill/native/source` | 随工作目录 |
+| WAL 归档 | `var/drill/native/wal` | `--archive-dir` / `RESTORE_PG_ARCHIVE_DIR` |
+| 临时实例 | `var/drill/native/state/instances` | 随工作目录 |
+
+`RESTORE_PG_BIN_DIR` 未设时按 `RESTORE_PG_BIN_DIR` → `PATH` → `C:\pgsql16\bin` →
+`/usr/lib/postgresql/16/bin` 自动探测；都找不到就调用 `scripts/preflight_pg.py` 打印安装指引，
+脚本以非 0 退出，**不会**把 `logical replay` 当作 AC1。只有显式 `--allow-logical`（或
+`RESTORE_DRILL_ALLOW_LOGICAL=1`）才回落 SQLite 演示，日志标题明确写“逻辑演示，非 AC1 证据”；
+`--backend sqlite`/`--backend cloud` 也只跑明确标注的非 AC1 演示。
+
 ## 4. RTO 的判定
 
 - **计时起点**：执行步骤 3 的那一秒（人按下回车）。
 - **计时终点**：步骤 5 输出 `VERDICT: PASS`。
 - **判据**：终点 − 起点 ≤ 2 小时。超时视为演练不通过，需写复盘。
-- 参考量级：本次 test 环境 8 张表 / 1227 行审计日志，恢复 0.927 秒、
-  校验 0.175 秒，全流程（含人工确认）约 3 分钟。PostgreSQL 16 原生 PITR 实测：
-  复制 6.031 秒 + 启动 2.141 秒 + 回放 3.016 秒 + promote 0.875 秒 + 进程开销约
-  0.306 秒 = 12.369 秒，另有一致性校验 2.123 秒；详见 `docs/evidence/drill-record.md`。
+- 参考量级：本次 test 环境 8 张表 / 1227 行审计日志，SQLite 恢复 0.532 秒、
+  校验 0.326 秒，全流程（含人工确认）约 3 分钟。PostgreSQL 16 原生 PITR 实测：
+  复制 2.421 秒 + 启动/回放至 promote 2.172 秒（启动 1.438 与 promote 0.734 均
+  含在 2.172 内）= 恢复动作 4.593 秒；进程端到端 6.78 秒，另有一致性校验 1.081 秒；
+  详见 `docs/evidence/drill-record.md`。
 
 ### 4.1 演练实测与生产 RTO 的关系
 
-12.369 秒是**同机、同 PostgreSQL 版本、备份已在本地**时的恢复动作实测，**不含**审批、
+4.593 秒是**同机、同 PostgreSQL 版本、备份已在本地**时的恢复动作实测，**不含**审批、
 备份库取回、目标实例/网络准备、DNS/连接切换和业务验收，也不是生产 SLA。生产 RTO
 按下列分项预算计时，从“发起恢复”到“业务验收通过”：
 
@@ -91,7 +115,7 @@ SQLite 后端没有 WAL，仍用「基础备份 + 变更日志回放」物化实
 | 余量 | 40 分钟 |
 | **合计** | **120 分钟（2 小时，含 40 分钟余量）** |
 
-演练实测只验证恢复动作本身，不能拿 12.369 秒与生产 RTO 直接比较；按生产口径演练时，
+演练实测只验证恢复动作本身，不能拿 4.593 秒与生产 RTO 直接比较；按生产口径演练时，
 必须按这张预算表计时并逐项记录实际值。
 
 ## 5. 一致性校验怎么判

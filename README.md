@@ -102,6 +102,13 @@ provider 层把「云控制面」与「数据面」分开，同一套校验逻�
 本地已验证：`scripts/pg_native_drill.py` 用 PG16 的 `pg_basebackup` + 归档 WAL + `recovery_target_time`
 跑通整条链（主台账见 `docs/evidence/drill-record.md`）。云控制面仍无凭据与 API，故云后端只留契约。
 
+`pg_native_drill.py` 在干净机器上不设路径即可运行，默认工作目录 `var/drill/native`、源
+`var/drill/native/source`、归档 `var/drill/native/wal`（自动创建）、实例
+`var/drill/native/state/instances`；PG16 bin 按 `RESTORE_PG_BIN_DIR` → `PATH` →
+`C:\pgsql16\bin` → `/usr/lib/postgresql/16/bin` 探测。找不到时转 `preflight_pg.py` 输出安装
+指引并非 0 退出，**不会静默退回逻辑回放**；只有 `--allow-logical` 或
+`RESTORE_DRILL_ALLOW_LOGICAL=1` 才跑并用日志标题标注“逻辑演示，非 AC1 证据”。
+
 ## 诚实声明（mock 面）
 
 * 云厂商 API 在本单环境不可达。`ops/restore/rlib/providers/cloud_stub.py` 只是
@@ -127,6 +134,10 @@ RESTORE_RETENTION_DAYS=7               # 可恢复窗口
 RESTORE_HEAD_ROWS=1000                 # 每表哈希行数
 RESTORE_PG_HOST / RESTORE_PG_PORT / RESTORE_PG_USER / RESTORE_PG_PASSWORD / RESTORE_PG_ADMIN_DB
 RESTORE_PG_DB_PREFIX=restore_drill_
+RESTORE_PG_BIN_DIR=C:\pgsql16\bin       # 可省略；未设自动探测
+RESTORE_PG_ARCHIVE_DIR=var/drill/native/wal  # 可省略；drill 默认此目录并自动创建
+RESTORE_PG_DRILL_WORK=var/drill/native # 可省略；pg_native_drill 工作目录
+RESTORE_DRILL_ALLOW_LOGICAL=1          # 只有显式设为 1 才允许 SQLite 逻辑演示
 RESTORE_DUMP_KEY=...                   # dump 口令，或改用 --key-file / --dump-key
 ```
 
@@ -167,11 +178,11 @@ python scripts/check_dump_container.py --dump var/drill/pg-backups/bucket/test/p
 
 ```bash
 pip install -r requirements.txt
-python examples/quickstart.py           # 零前置最小样例（脚本内约 0.4 秒）
+python examples/quickstart.py           # 零前置最小样例（脚本内约 0.1 秒）
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志与截图
 # 可选：额外在可达的 PostgreSQL 上复跑（设置 RESTORE_PG_*），并在本机归档机上产真 -Fc：
 # RESTORE_FC_PG_PORT=55433 python scripts/run_evidence.py
-python -m pytest tests -ra              # 39 个用例，其中 1 个需 RESTORE_PG_* / PG16 归档才跑
+python -m pytest tests -ra              # 41 个用例，其中 1 个需 RESTORE_PG_* / PG16 归档才跑
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →

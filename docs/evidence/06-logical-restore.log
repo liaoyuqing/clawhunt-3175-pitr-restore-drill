@@ -1,14 +1,14 @@
-$ python ops/restore/logical_restore.py --env test --date 2026-12-11 --new-instance-name logical-205904 --key-file var/drill/dump.key --state-dir var/drill/state --backup-dir var/drill/backups
+$ python ops/restore/logical_restore.py --env test --date 2026-12-11 --new-instance-name logical-212729 --key-file var/drill/dump.key --state-dir var/drill/state --backup-dir var/drill/backups
 
-LOGICAL_RESTORE instance=logical-205904 backend=sqlite status=restored
+LOGICAL_RESTORE instance=logical-212729 backend=sqlite status=restored
 DUMP_OBJECT: var\drill\backups\bucket\test\logical-2026-12-11.sqlite.enc
 DUMP_FORMAT: sqlite
 OBJECT_BYTES: 446580
-OBJECT_SHA256: 25cf21ffff09f00abfa1ee4b2da96fdf5e1fe0e65b10bbe6a40efbd5ce55ed22
+OBJECT_SHA256: 941c493fab7de5d6bcb1c68762a76bdaf2fc1e7bb98cfa3a6ebdd66e67d43907
 PLAINTEXT_BYTES: 446464
-PLAINTEXT_SHA256: d77f3e4ddf8e97a0cf71849b62078061496031bc1e2bbed552c803c8168e2dd5
+PLAINTEXT_SHA256: d8101bc400cca5cbe24e6108548b1211f8c8b11e60de11a807bf4f171fb530cc
 WHITELIST_CIDRS: 10.20.30.0/24
-DSN_MASKED: sqlite:///instances/logical-205904/instance.db
+DSN_MASKED: sqlite:///instances/logical-212729/instance.db
 
-ELAPSED_SECONDS=0.257
+ELAPSED_SECONDS=0.35
 EXIT=0

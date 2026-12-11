@@ -44,7 +44,7 @@ class Runner:
     def __init__(self):
         self.steps = []
 
-    def run(self, log_name, argv, expect=0, timeout=900, env=None):
+    def run(self, log_name, argv, expect=0, timeout=900, env=None, title=None):
         display = "python " + " ".join(argv)
         started = time.time()
         overrides = dict(os.environ)
@@ -56,8 +56,11 @@ class Runner:
         elapsed = round(time.time() - started, 3)
         output = (proc.stdout or "") + (proc.stderr or "")
         path = EVID / log_name
-        body = ["$ " + display, "", output.rstrip("\n"), "",
-                "ELAPSED_SECONDS=" + str(elapsed), "EXIT=" + str(proc.returncode), ""]
+        body = []
+        if title:
+            body.extend([title, ""])
+        body.extend(["$ " + display, "", output.rstrip("\n"), "",
+                     "ELAPSED_SECONDS=" + str(elapsed), "EXIT=" + str(proc.returncode), ""])
         path.write_text("\n".join(body), encoding="utf-8")
         if proc.returncode != expect:
             raise SystemExit("step " + log_name + " exited " + str(proc.returncode)
@@ -589,6 +592,8 @@ def main():
     tests = runner.run("tests.log", ["-m", "pytest", "tests", "-ra"])
     sqlite_run = drill_sqlite(runner)
     sqlite_run["steps"] = list(runner.steps)
+    runner.run("quickstart.log", ["examples/quickstart.py"],
+               title="# 逻辑演示，非 AC1 证据（SQLite，无 PostgreSQL）")
     pg_run = drill_postgres(runner)
     fc_run = drill_fc_rig(runner)
     record = drill_record(sqlite_run, pg_run, fc_run)
