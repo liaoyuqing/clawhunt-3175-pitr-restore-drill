@@ -1,0 +1,456 @@
+"""Automated checks for the point-in-time restore drill kit.
+
+Run with:  python -m pytest tests -q
+The suite builds its own fictional dataset, so it needs no network, no cloud
+account and no pre-existing database.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import subprocess
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+RESTORE = ROOT / "ops" / "restore"
+sys.path.insert(0, str(RESTORE))
+
+import delete_instance  # noqa: E402
+import logical_restore  # noqa: E402
+import make_demo_data  # noqa: E402
+import pitr_restore  # noqa: E402
+import snapshot_source  # noqa: E402
+import verify_restore  # noqa: E402
+from rlib import cli  # noqa: E402
+from rlib.config import load_settings  # noqa: E402
+from rlib.crypto import decrypt_bytes, encrypt_bytes  # noqa: E402
+from rlib.errors import InstanceConflict, WhitelistError  # noqa: E402
+from rlib.providers import get_provider  # noqa: E402
+from rlib.timeutil import TimeParseError, iso_utc, parse_target_time, utc_now  # noqa: E402
+from rlib.whitelist import assert_bastion_only  # noqa: E402
+
+DUMP_PASS = "unit-test-passphrase"
+BASTION = "10.20.30.0/24"
+
+
+def quiet(fn, *args, **kwargs):
+    """Call a CLI entry point without letting its report pollute pytest."""
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        code = fn(*args, **kwargs)
+    return code, buffer.getvalue()
+
+
+@pytest.fixture(scope="session")
+def drill(tmp_path_factory):
+    """One shared fictional environment: base backup, change log, source."""
+    root = tmp_path_factory.mktemp("drill")
+    state = root / "state"
+    backups = root / "backups"
+    now = utc_now().replace(microsecond=0)
+    now_text = iso_utc(now)
+    quiet(make_demo_data.main, [
+        "--env", "test", "--now", now_text,
+        "--state-dir", str(state), "--backup-dir", str(backups),
+        "--emit-dump", "--dump-key", DUMP_PASS,
+    ])
+    snapshot = root / "snapshot.json"
+    quiet(snapshot_source.main, [
+        "--instance", "source", "--out", str(snapshot),
+        "--state-dir", str(state), "--backup-dir", str(backups),
+    ])
+    return {"root": root, "state": state, "backups": backups,
+            "snapshot": snapshot, "now": now_text}
+
+
+def settings_for(drill, backend="sqlite"):
+    return load_settings(backend=backend, env="test",
+                         state_dir=drill["state"], backup_dir=drill["backups"])
+
+
+def provider_for(drill):
+    return get_provider(settings_for(drill), "sqlite")
+
+
+def create_instance(drill, name, *extra):
+    out = drill["root"] / ("summary-" + name + ".json")
+    code, text = quiet(pitr_restore.main, [
+        "--env", "test", "--target-time", drill["now"],
+        "--new-instance-name", name,
+        "--state-dir", str(drill["state"]),
+        "--backup-dir", str(drill["backups"]),
+        "--json", str(out),
+    ] + list(extra))
+    assert code == 0, text
+    return json.loads(out.read_text(encoding="utf-8"))
+
+
+def verify(drill, name, *extra):
+    out = drill["root"] / ("report-" + name + ".json")
+    md = drill["root"] / ("report-" + name + ".md")
+    code, text = quiet(verify_restore.main, [
+        "--snapshot", str(drill["snapshot"]), "--instance", name,
+        "--state-dir", str(drill["state"]),
+        "--backup-dir", str(drill["backups"]),
+        "--out-json", str(out), "--out-md", str(md),
+    ] + list(extra))
+    report = json.loads(out.read_text(encoding="utf-8"))
+    return code, report, text
+
+
+def execute(drill, name, sql):
+    provider = provider_for(drill)
+    adapter = provider.adapter(name, readonly=False)
+    try:
+        adapter.exec_script(sql)
+    finally:
+        adapter.close()
+
+
+def rows(drill, name, sql):
+    provider = provider_for(drill)
+    adapter = provider.adapter(name, readonly=True)
+    try:
+        return adapter.query(sql)
+    finally:
+        adapter.close()
+
+
+# -- 1. target time parsing ----------------------------------------------
+def test_beijing_target_time_is_converted_to_utc():
+    reference = parse_target_time("2026-12-12T04:00:00Z")
+    naive = parse_target_time("2026-12-11T20:30:00", now=reference)
+    assert iso_utc(naive) == "2026-12-11T12:30:00Z"
+    explicit = parse_target_time("2026-12-11T20:30:00+08:00", now=reference)
+    assert iso_utc(explicit) == "2026-12-11T12:30:00Z"
+    utc_form = parse_target_time("2026-12-11T12:30:00Z", now=reference)
+    assert iso_utc(utc_form) == "2026-12-11T12:30:00Z"
+
+
+def test_target_time_rejects_future_and_expired_points():
+    reference = parse_target_time("2026-12-12T04:00:00Z")
+    with pytest.raises(TimeParseError):
+        parse_target_time("2026-12-13T00:00:00", now=reference)
+    with pytest.raises(TimeParseError):
+        parse_target_time("2026-11-01T00:00:00", now=reference, retention_days=7)
+    with pytest.raises(TimeParseError):
+        parse_target_time("yesterday at noon", now=reference)
+
+
+def test_instance_name_validation():
+    assert cli.validate_instance_name("drill-2026-12-11") == "drill-2026-12-11"
+    for bad in ("Drill", "-drill", "drill_x", "a", ""):
+        with pytest.raises(Exception):
+            cli.validate_instance_name(bad)
+
+
+# -- 2. CLI contract ------------------------------------------------------
+def test_pitr_cli_rejects_missing_arguments():
+    proc = subprocess.run(
+        [sys.executable, str(RESTORE / "pitr_restore.py")],
+        capture_output=True, text=True, cwd=str(ROOT),
+    )
+    assert proc.returncode == 2
+    assert "--env" in proc.stderr and "--target-time" in proc.stderr
+
+
+def test_pitr_cli_rejects_unknown_env(drill):
+    proc = subprocess.run(
+        [sys.executable, str(RESTORE / "pitr_restore.py"),
+         "--env", "dev", "--target-time", drill["now"],
+         "--new-instance-name", "drill-env-bad"],
+        capture_output=True, text=True, cwd=str(ROOT),
+    )
+    assert proc.returncode == 2
+
+
+# -- 3. point-in-time create ---------------------------------------------
+def test_pitr_creates_new_instance_with_summary(drill):
+    summary = create_instance(drill, "drill-created")
+    assert summary["status"] == "created"
+    assert summary["instance"] == "drill-created"
+    assert summary["target_time"]["utc"] == drill["now"]
+    assert summary["backend"] == "sqlite"
+    assert summary["replay"]["total"] > 40
+    assert summary["duration_seconds"] >= 0
+    assert "source" not in summary["dsn_masked"]
+    assert summary["dsn_masked"].startswith("sqlite:///")
+    assert isinstance(summary["whitelist"]["allowed_cidrs"], list)
+    instance = drill["state"] / "instances" / "drill-created" / "instance.db"
+    assert instance.exists()
+    assert (drill["state"] / "instances" / "source" / "instance.db").exists()
+
+
+def test_pitr_dry_run_creates_nothing(drill):
+    out = drill["root"] / "dry.json"
+    code, text = quiet(pitr_restore.main, [
+        "--env", "test", "--target-time", drill["now"],
+        "--new-instance-name", "drill-planned", "--dry-run",
+        "--state-dir", str(drill["state"]),
+        "--backup-dir", str(drill["backups"]), "--json", str(out),
+    ])
+    assert code == 0
+    summary = json.loads(out.read_text(encoding="utf-8"))
+    assert summary["status"] == "planned"
+    assert summary["dry_run"] is True
+    assert len(summary["planned_steps"]) == 4
+    assert not (drill["state"] / "instances" / "drill-planned").exists()
+
+
+def test_pitr_is_idempotent_and_refuses_reuse(drill):
+    create_instance(drill, "drill-once")
+    out = drill["root"] / "conflict.json"
+    with pytest.raises(InstanceConflict) as caught:
+        pitr_restore.main([
+            "--env", "test", "--target-time", drill["now"],
+            "--new-instance-name", "drill-once",
+            "--state-dir", str(drill["state"]),
+            "--backup-dir", str(drill["backups"]), "--json", str(out),
+        ])
+    assert caught.value.exit_code == 3
+    proc = subprocess.run(
+        [sys.executable, str(RESTORE / "pitr_restore.py"),
+         "--env", "test", "--target-time", drill["now"],
+         "--new-instance-name", "drill-once",
+         "--state-dir", str(drill["state"]),
+         "--backup-dir", str(drill["backups"])],
+        capture_output=True, text=True, cwd=str(ROOT),
+    )
+    assert proc.returncode == 3
+    assert "already exists" in proc.stderr
+
+
+# -- 4. whitelist ---------------------------------------------------------
+def test_whitelist_contains_only_the_bastion_subnet(drill):
+    summary = create_instance(drill, "drill-net")
+    folder = drill["state"] / "instances" / "drill-net"
+    artifact = json.loads((folder / "whitelist.json").read_text(encoding="utf-8"))
+    assert artifact["allowed_cidrs"] == [BASTION]
+    assert artifact["policy"] == "bastion-only"
+    text = (folder / "whitelist.txt").read_text(encoding="utf-8")
+    assert "allowed_cidrs: " + BASTION in text
+    assert "host " in text and BASTION in text
+    ingress = artifact["security_group"]["ingress"]
+    assert [rule["source"] for rule in ingress] == [BASTION]
+    assert summary["whitelist"]["allowed_cidrs"] == [BASTION]
+    with pytest.raises(WhitelistError):
+        assert_bastion_only(["10.20.30.0/24", "0.0.0.0/0"], [BASTION])
+    with pytest.raises(WhitelistError):
+        assert_bastion_only([], [BASTION])
+    assert assert_bastion_only(["10.20.30.7/32"], [BASTION]) == ["10.20.30.7/32"]
+
+
+def test_pitr_rejects_a_non_bastion_whitelist(drill):
+    with pytest.raises(WhitelistError):
+        pitr_restore.main([
+            "--env", "test", "--target-time", drill["now"],
+            "--new-instance-name", "drill-open",
+            "--whitelist-cidr", "0.0.0.0/0",
+            "--state-dir", str(drill["state"]),
+            "--backup-dir", str(drill["backups"]),
+        ])
+    assert not (drill["state"] / "instances" / "drill-open").exists()
+
+
+# -- 5. verification: PASS and each failure class -------------------------
+def test_verify_passes_on_an_identical_restore(drill):
+    create_instance(drill, "drill-pass")
+    code, report, text = verify(drill, "drill-pass")
+    assert code == 0
+    assert report["verdict"] == "PASS"
+    assert report["failed_tables"] == []
+    assert report["summary"]["failed"] == 0
+    assert report["summary"]["tables"] == 8
+    for table in report["tables"]:
+        assert set(table["checks"]) == {"row_count", "max_updated_at", "head_hash"}
+        assert all(c["status"] == "PASS" for c in table["checks"].values())
+    assert "VERDICT: PASS" in text
+    assert "FAILED_TABLES: -" in text
+
+
+def test_verify_fails_and_names_the_table_when_a_row_is_deleted(drill):
+    create_instance(drill, "drill-rowcount")
+    victim = rows(drill, "drill-rowcount",
+                  "SELECT id FROM audit_events WHERE updated_at < (SELECT MAX(updated_at)"
+                  " FROM audit_events) ORDER BY id DESC LIMIT 5")[-1][0]
+    execute(drill, "drill-rowcount",
+            "DELETE FROM audit_events WHERE id = '" + victim + "'")
+    code, report, text = verify(drill, "drill-rowcount")
+    assert code == 1
+    assert report["verdict"] == "FAIL"
+    assert report["failed_tables"] == ["audit_events"]
+    checks = report["tables"][6]["checks"]
+    assert checks["row_count"]["status"] == "FAIL"
+    assert checks["max_updated_at"]["status"] == "PASS"
+    assert checks["head_hash"]["status"] == "PASS"
+    assert "FAILED_TABLES: audit_events" in text
+    assert "TABLE audit_events row_count" in text
+
+
+def test_verify_fails_on_max_updated_at_only(drill):
+    create_instance(drill, "drill-timestamp")
+    victim = rows(drill, "drill-timestamp",
+                  "SELECT id FROM audit_events ORDER BY id")[-2][0]
+    execute(drill, "drill-timestamp",
+            "UPDATE audit_events SET updated_at = '2027-01-01T00:00:00Z'"
+            " WHERE id = '" + victim + "'")
+    code, report, text = verify(drill, "drill-timestamp")
+    assert code == 1
+    assert report["failed_tables"] == ["audit_events"]
+    checks = report["tables"][6]["checks"]
+    assert checks["row_count"]["status"] == "PASS"
+    assert checks["max_updated_at"]["status"] == "FAIL"
+    assert checks["head_hash"]["status"] == "PASS"
+    assert checks["max_updated_at"]["actual"] == "2027-01-01T00:00:00Z"
+
+
+def test_verify_fails_on_head_hash_only(drill):
+    create_instance(drill, "drill-hash")
+    victim = rows(drill, "drill-hash",
+                  "SELECT id FROM audit_events ORDER BY id")[0][0]
+    execute(drill, "drill-hash",
+            "UPDATE audit_events SET actor = 'tampered' WHERE id = '"
+            + victim + "'")
+    code, report, text = verify(drill, "drill-hash")
+    assert code == 1
+    assert report["failed_tables"] == ["audit_events"]
+    checks = report["tables"][6]["checks"]
+    assert checks["row_count"]["status"] == "PASS"
+    assert checks["max_updated_at"]["status"] == "PASS"
+    assert checks["head_hash"]["status"] == "FAIL"
+    assert "head_hash" in text
+
+
+def test_verify_reports_a_missing_instance_as_backend_error(drill):
+    out = drill["root"] / "missing.json"
+    with pytest.raises(Exception) as caught:
+        quiet(verify_restore.main, [
+            "--snapshot", str(drill["snapshot"]), "--instance", "drill-absent",
+            "--state-dir", str(drill["state"]),
+            "--backup-dir", str(drill["backups"]), "--out-json", str(out),
+        ])
+    assert getattr(caught.value, "exit_code", None) == 4
+
+
+# -- 6. deletion ----------------------------------------------------------
+def test_delete_command_and_dry_run(drill):
+    create_instance(drill, "drill-drop")
+    provider = provider_for(drill)
+    command = provider.delete_command("drill-drop")
+    assert "rm -rf" in command
+    assert "instances/drill-drop" in command
+    code, text = quiet(delete_instance.main, [
+        "--instance", "drill-drop", "--dry-run",
+        "--state-dir", str(drill["state"]),
+        "--backup-dir", str(drill["backups"]),
+    ])
+    assert code == 0
+    assert "status=planned" in text
+    assert "COMMAND: rm -rf" in text
+    assert (drill["state"] / "instances" / "drill-drop" / "instance.db").exists()
+    code, text = quiet(delete_instance.main, [
+        "--instance", "drill-drop",
+        "--state-dir", str(drill["state"]),
+        "--backup-dir", str(drill["backups"]),
+    ])
+    assert code == 0
+    assert "status=deleted" in text
+    assert not (drill["state"] / "instances" / "drill-drop").exists()
+    assert provider.delete_command("x") != ""
+
+
+def test_postgres_delete_command_is_a_drop_database(drill):
+    settings = settings_for(drill, "postgres")
+    settings.pg["db_prefix"] = "restore_drill_"
+    pg = get_provider(settings, "postgres")
+    command = pg.delete_command("drill-pg")
+    assert "DROP DATABASE IF EXISTS" in command
+    assert "WITH (FORCE)" in command
+    assert "restore_drill_test_drill_pg" in command
+
+
+# -- 7. logical restore and encryption ------------------------------------
+def test_logical_restore_round_trip(drill):
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    key_file = drill["root"] / "dump.key"
+    key_file.write_text(DUMP_PASS + "\n", encoding="utf-8")
+    code, text = quiet(logical_restore.main, [
+        "--env", "test", "--date", day,
+        "--new-instance-name", "drill-logical",
+        "--key-file", str(key_file),
+        "--state-dir", str(drill["state"]),
+        "--backup-dir", str(drill["backups"]),
+    ])
+    assert code == 0, text
+    assert "DUMP_FORMAT: sqlite" in text
+    assert "PLAINTEXT_BYTES:" in text
+    code, report, _ = verify(drill, "drill-logical")
+    assert code == 0
+    assert report["verdict"] == "PASS"
+
+
+def test_wrong_passphrase_cannot_decrypt():
+    blob = encrypt_bytes(b"drill payload", "correct-horse")
+    assert decrypt_bytes(blob, "correct-horse") == b"drill payload"
+    with pytest.raises(Exception):
+        decrypt_bytes(blob, "wrong-horse")
+    tampered = bytearray(blob)
+    tampered[-1] ^= 0x7F
+    with pytest.raises(Exception):
+        decrypt_bytes(bytes(tampered), "correct-horse")
+
+
+# -- 8. optional real PostgreSQL backend ---------------------------------
+@pytest.mark.skipif(not os.environ.get("RESTORE_PG_HOST"),
+                    reason="RESTORE_PG_HOST is not set")
+def test_postgres_backend_end_to_end(tmp_path):
+    state = tmp_path / "state"
+    backups = tmp_path / "backups"
+    now = utc_now().replace(microsecond=0)
+    now_text = iso_utc(now)
+    name = "pg-drill-" + now.strftime("%H%M%S")
+    quiet(make_demo_data.main, [
+        "--env", "test", "--now", now_text, "--backend", "postgres", "--reset",
+        "--state-dir", str(state), "--backup-dir", str(backups),
+    ])
+    snapshot = tmp_path / "snapshot.json"
+    quiet(snapshot_source.main, [
+        "--instance", "source", "--out", str(snapshot),
+        "--backend", "postgres",
+        "--state-dir", str(state), "--backup-dir", str(backups),
+    ])
+    summary_path = tmp_path / "summary.json"
+    code, text = quiet(pitr_restore.main, [
+        "--env", "test", "--target-time", now_text,
+        "--new-instance-name", name, "--backend", "postgres",
+        "--state-dir", str(state), "--backup-dir", str(backups),
+        "--json", str(summary_path),
+    ])
+    assert code == 0, text
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    assert summary["backend"] == "postgres"
+    assert "***" in summary["dsn_masked"]
+    code, text = quiet(verify_restore.main, [
+        "--snapshot", str(snapshot), "--instance", name,
+        "--backend", "postgres",
+        "--state-dir", str(state), "--backup-dir", str(backups),
+        "--out-json", str(tmp_path / "report.json"),
+    ])
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    quiet(delete_instance.main, [
+        "--instance", name, "--backend", "postgres",
+        "--state-dir", str(state), "--backup-dir", str(backups),
+    ])
+    quiet(delete_instance.main, [
+        "--instance", "source", "--backend", "postgres",
+        "--state-dir", str(state), "--backup-dir", str(backups),
+    ])
+    assert code == 0
+    assert report["verdict"] == "PASS"

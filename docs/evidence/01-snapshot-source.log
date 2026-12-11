@@ -1,0 +1,16 @@
+$ python ops/restore/snapshot_source.py --instance source --out var/drill/snapshot.json --state-dir var/drill/state --backup-dir var/drill/backups
+
+SNAPSHOT_WRITTEN: var/drill/snapshot.json
+SNAPSHOT_ID: 49823eeae6a144a9
+SNAPSHOT_CAPTURED_AT: 2026-12-11T05:33:18Z
+TABLE orgs rows=6 max_updated_at=2026-11-09T01:00:00Z head_hash=sha256:ca83dc7c45580e15
+TABLE sites rows=8 max_updated_at=2026-11-19T03:00:00Z head_hash=sha256:7ebd6a8da014d0c9
+TABLE members rows=52 max_updated_at=2026-12-11T04:53:45Z head_hash=sha256:af345b9ce633d10c
+TABLE resources rows=25 max_updated_at=2026-12-11T04:38:44Z head_hash=sha256:a58e76a6324eccb5
+TABLE deals rows=30 max_updated_at=2026-12-11T02:57:37Z head_hash=sha256:2e32f35264f77384
+TABLE knowledge_docs rows=20 max_updated_at=2026-12-04T05:00:00Z head_hash=sha256:f11e0b66fe26a143
+TABLE audit_events rows=1227 max_updated_at=2026-12-11T01:29:24Z head_hash=sha256:4637487b2434fa50
+TABLE ai_tools rows=8 max_updated_at=2026-12-06T03:00:00Z head_hash=sha256:dbe291eaa34b9cd6
+
+ELAPSED_SECONDS=0.169
+EXIT=0

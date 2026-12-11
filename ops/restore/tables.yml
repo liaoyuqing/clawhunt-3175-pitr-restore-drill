@@ -1,0 +1,21 @@
+# tables.yml -- consistency-check scope for the restore drill.
+#
+# Only the tables listed here are compared by verify_restore.py. Keep the list
+# to business-critical tables so a drill stays inside the 2 hour RTO budget.
+version: 1
+
+defaults:
+  pk: id              # ordering key for the "first N rows" hash
+  updated_at_column: updated_at
+  head_rows: 1000     # rows hashed per table, ordered by pk
+
+tables:
+  - name: orgs
+    checks: [row_count, max_updated_at, head_hash]
+  - name: sites
+  - name: members
+  - name: resources
+  - name: deals
+  - name: knowledge_docs
+  - name: audit_events   # kept above 1000 rows so the head hash is a sample
+  - name: ai_tools

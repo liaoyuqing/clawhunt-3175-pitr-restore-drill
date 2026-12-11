@@ -1,0 +1,6 @@
+# Python 3.10+
+# 默认 sqlite 后端零第三方依赖；postgres 后端需要 psycopg 3；dump 加密需要 cryptography。
+PyYAML>=6.0
+psycopg[binary]>=3.1 ; python_version >= '3.10'
+cryptography>=41.0
+pytest>=8.0

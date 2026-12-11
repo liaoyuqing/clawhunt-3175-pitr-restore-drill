@@ -1,0 +1,366 @@
+#!/usr/bin/env python3
+"""Run the whole drill once and write the evidence bundle.
+
+This is the reproducible version of the manual runbook: it builds the
+fictional dataset, takes the pre-drill snapshot, restores to a new instance,
+checks the bastion-only whitelist, verifies PASS, damages one table, verifies
+FAIL, restores the logical dump, and drops the temporary instances. Every
+log in docs/evidence starts with the exact command and ends with EXIT=n.
+
+The PostgreSQL section only runs when RESTORE_PG_* is present in the
+operator environment; it never prints the endpoint or the password.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+EVID = ROOT / "docs" / "evidence"
+WORK = ROOT / "var" / "drill"
+PY = sys.executable
+
+
+def beijing(moment: datetime) -> str:
+    return moment.astimezone(timezone(timedelta(hours=8))).strftime("%Y-%m-%dT%H:%M:%S+08:00")
+
+
+def utc(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class Runner:
+    def __init__(self):
+        self.steps = []
+
+    def run(self, log_name, argv, expect=0, timeout=900):
+        display = "python " + " ".join(argv)
+        started = time.time()
+        proc = subprocess.run([PY] + argv, cwd=str(ROOT), capture_output=True,
+                              text=True, encoding="utf-8", errors="replace",
+                              timeout=timeout)
+        elapsed = round(time.time() - started, 3)
+        output = (proc.stdout or "") + (proc.stderr or "")
+        path = EVID / log_name
+        body = ["$ " + display, "", output.rstrip("\n"), "",
+                "ELAPSED_SECONDS=" + str(elapsed), "EXIT=" + str(proc.returncode), ""]
+        path.write_text("\n".join(body), encoding="utf-8")
+        if proc.returncode != expect:
+            raise SystemExit("step " + log_name + " exited " + str(proc.returncode)
+                             + " (expected " + str(expect) + ")\n" + output)
+        step = {"log": log_name, "command": display, "elapsed": elapsed,
+                "exit": proc.returncode, "output": output}
+        self.steps.append(step)
+        return step
+
+
+def write_text(path, text):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def prepare():
+    if WORK.exists():
+        shutil.rmtree(WORK)
+    WORK.mkdir(parents=True, exist_ok=True)
+    EVID.mkdir(parents=True, exist_ok=True)
+
+
+def drill_sqlite(runner):
+    state = "var/drill/state"
+    backups = "var/drill/backups"
+    key_file = "var/drill/dump.key"
+    passphrase = "drill-passphrase-not-committed"
+    write_text(ROOT / key_file, passphrase + "\n")
+    # the passphrase travels in RESTORE_DUMP_KEY, never on a command line
+    os.environ["RESTORE_DUMP_KEY"] = passphrase
+    started_at = datetime.now(timezone.utc)
+    instance = "drill-" + started_at.strftime("%H%M%S")
+
+    runner.run("00-make-demo-data.log", [
+        "ops/restore/make_demo_data.py", "--env", "test",
+        "--state-dir", state, "--backup-dir", backups,
+        "--emit-dump",
+    ])
+    runner.run("01-snapshot-source.log", [
+        "ops/restore/snapshot_source.py", "--instance", "source",
+        "--out", "var/drill/snapshot.json",
+        "--state-dir", state, "--backup-dir", backups,
+    ])
+
+    target = started_at.replace(microsecond=0)
+    runner.run("02-pitr-dry-run.log", [
+        "ops/restore/pitr_restore.py", "--env", "test",
+        "--target-time", beijing(target), "--new-instance-name", instance,
+        "--dry-run", "--json", "docs/evidence/dry-run.json",
+        "--state-dir", state, "--backup-dir", backups,
+    ])
+
+    restore_started = time.time()
+    runner.run("03-pitr-restore.log", [
+        "ops/restore/pitr_restore.py", "--env", "test",
+        "--target-time", beijing(target), "--new-instance-name", instance,
+        "--json", "docs/evidence/pitr-summary.json",
+        "--state-dir", state, "--backup-dir", backups,
+    ])
+    restore_elapsed = round(time.time() - restore_started, 3)
+    summary = json.loads((EVID / "pitr-summary.json").read_text(encoding="utf-8"))
+
+    folder = WORK / "state" / "instances" / instance
+    shutil.copyfile(folder / "whitelist.json", EVID / "whitelist.json")
+    shutil.copyfile(folder / "whitelist.txt", EVID / "whitelist.txt")
+    runner.run("04-whitelist-check.log", [
+        "ops/restore/whitelist_check.py", "--file",
+        "docs/evidence/whitelist.json",
+    ])
+
+    runner.run("verify-pass.log", [
+        "ops/restore/verify_restore.py",
+        "--snapshot", "var/drill/snapshot.json",
+        "--instance", instance, "--out-json", "docs/evidence/verify-pass.json",
+        "--out-md", "docs/evidence/verify-pass.md",
+        "--state-dir", state, "--backup-dir", backups,
+    ])
+
+    runner.run("05-break-data.log", [
+        "ops/restore/drill_break.py", "--instance", instance,
+        "--table", "audit_events", "--mode", "delete-row",
+        "--state-dir", state, "--backup-dir", backups,
+    ])
+    runner.run("verify-fail.log", [
+        "ops/restore/verify_restore.py",
+        "--snapshot", "var/drill/snapshot.json",
+        "--instance", instance, "--out-json", "docs/evidence/verify-fail.json",
+        "--out-md", "docs/evidence/verify-fail.md",
+        "--state-dir", state, "--backup-dir", backups,
+    ], expect=1)
+
+    day = utc(datetime.now(timezone.utc))[:10]
+    logical = "logical-" + started_at.strftime("%H%M%S")
+    runner.run("06-logical-restore.log", [
+        "ops/restore/logical_restore.py", "--env", "test", "--date", day,
+        "--new-instance-name", logical, "--key-file", key_file,
+        "--state-dir", state, "--backup-dir", backups,
+    ])
+    runner.run("07-verify-logical.log", [
+        "ops/restore/verify_restore.py",
+        "--snapshot", "var/drill/snapshot.json",
+        "--instance", logical, "--out-json", "docs/evidence/verify-logical.json",
+        "--state-dir", state, "--backup-dir", backups,
+    ])
+    runner.run("08-delete-instance.log", [
+        "ops/restore/delete_instance.py", "--instance", instance,
+        "--state-dir", state, "--backup-dir", backups,
+    ])
+    runner.run("09-delete-logical.log", [
+        "ops/restore/delete_instance.py", "--instance", logical,
+        "--state-dir", state, "--backup-dir", backups,
+    ])
+    return {"instance": instance, "target": beijing(target),
+            "target_utc": utc(target), "started": utc(started_at), "finished": utc(datetime.now(timezone.utc)),
+            "restore_elapsed": restore_elapsed, "summary": summary,
+            "logical": logical, "day": day}
+
+
+def drill_postgres(runner):
+    if not os.environ.get("RESTORE_PG_HOST"):
+        return None
+    state = "var/drill/pg-state"
+    backups = "var/drill/pg-backups"
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    instance = "pgdrill-" + now.strftime("%H%M%S")
+    runner.run("20-pg-make-demo-data.log", [
+        "ops/restore/make_demo_data.py", "--env", "test", "--backend", "postgres",
+        "--now", utc(now), "--state-dir", state, "--backup-dir", backups,
+    ])
+    runner.run("21-pg-snapshot-source.log", [
+        "ops/restore/snapshot_source.py", "--instance", "source",
+        "--backend", "postgres", "--out", "var/drill/pg-snapshot.json",
+        "--state-dir", state, "--backup-dir", backups,
+    ])
+    started = time.time()
+    runner.run("22-pg-pitr-restore.log", [
+        "ops/restore/pitr_restore.py", "--env", "test", "--backend", "postgres",
+        "--target-time", beijing(now), "--new-instance-name", instance,
+        "--json", "docs/evidence/pg-pitr-summary.json",
+        "--state-dir", state, "--backup-dir", backups,
+    ])
+    elapsed = round(time.time() - started, 3)
+    summary = json.loads((EVID / "pg-pitr-summary.json").read_text(encoding="utf-8"))
+    folder = WORK / "pg-state" / "instances" / instance
+    shutil.copyfile(folder / "whitelist.txt", EVID / "whitelist-postgres.txt")
+    runner.run("23-pg-verify.log", [
+        "ops/restore/verify_restore.py",
+        "--snapshot", "var/drill/pg-snapshot.json",
+        "--instance", instance, "--backend", "postgres",
+        "--out-json", "docs/evidence/pg-verify.json",
+        "--out-md", "docs/evidence/pg-verify.md",
+        "--state-dir", state, "--backup-dir", backups,
+    ])
+    runner.run("24-pg-delete.log", [
+        "ops/restore/delete_instance.py", "--instance", instance,
+        "--backend", "postgres",
+        "--state-dir", state, "--backup-dir", backups,
+    ])
+    runner.run("25-pg-delete-source.log", [
+        "ops/restore/delete_instance.py", "--instance", "source",
+        "--backend", "postgres",
+        "--state-dir", state, "--backup-dir", backups,
+    ])
+    return {"instance": instance, "elapsed": elapsed, "summary": summary}
+
+
+def row(label, value):
+    return "| " + label + " | " + str(value) + " |"
+
+
+def drill_record(sqlite_run, pg_run):
+    summary = sqlite_run["summary"]
+    report = json.loads((EVID / "verify-pass.json").read_text(encoding="utf-8"))
+    failed = json.loads((EVID / "verify-fail.json").read_text(encoding="utf-8"))
+    lines = []
+    add = lines.append
+    add("# 时间点恢复演练记录（test 环境）")
+    add("")
+    add("本文件由 `scripts/run_evidence.py` 在真实执行后生成，时间均为北京时间。")
+    add("")
+    add("## 基本信息")
+    add("")
+    add("| 项目 | 值 |")
+    add("| --- | --- |")
+    add(row("演练日期", sqlite_run["started"][:10]))
+    add(row("环境", "test"))
+    add(row("后端", "sqlite（本地模拟实例，云 API 由 provider 层替换）"))
+    add(row("目标时间点", sqlite_run["target"]))
+    add(row("目标时间点（UTC）", sqlite_run["target_utc"]))
+    add(row("临时实例", sqlite_run["instance"]))
+    add(row("基础备份", summary["base_backup"]))
+    add(row("回放变更数", summary["replay"]["total"]))
+    add(row("开始", sqlite_run["started"]))
+    add(row("结束", sqlite_run["finished"]))
+    add(row("实际耗时（脚本内计时）", str(summary["duration_seconds"]) + " 秒"))
+    add(row("实际耗时（含进程启动）", str(sqlite_run["restore_elapsed"]) + " 秒"))
+    add(row("RTO 目标", "不超过 2 小时，本次远低于上限"))
+    add(row("校验结果", report["verdict"] + "（" + str(report["summary"]["passed"])
+             + "/" + str(report["summary"]["tables"]) + " 张表通过）"))
+    add(row("白名单", "仅堡垒机网段 10.20.30.0/24"))
+    add(row("失败演示", "删除 1 行后 " + failed["verdict"] + "，指出表名 "
+             + ", ".join(failed["failed_tables"])))
+    add("")
+    add("## 执行步骤与耗时")
+    add("")
+    add("| 步骤 | 命令 | 耗时 | 日志 |")
+    add("| --- | --- | --- | --- |")
+    for step in sqlite_run.get("steps", []):
+        short = step["command"].split(" --state-dir")[0]
+        add("| " + step["log"].replace(".log", "") + " | `" + short
+            + "` | " + str(step["elapsed"]) + " 秒 | docs/evidence/"
+            + step["log"] + " |")
+    add("")
+    add("## 校验输出（PASS）")
+    add("")
+    add("```")
+    add("VERDICT: " + report["verdict"])
+    add("TABLES_CHECKED: " + str(report["summary"]["tables"]))
+    add("TABLES_FAILED: " + str(report["summary"]["failed"]))
+    add("FAILED_TABLES: " + (", ".join(report["failed_tables"]) or "-"))
+    add("```")
+    add("")
+    add("逐表输出见 `docs/evidence/verify-pass.log`。")
+    add("")
+    add("## 失败演示（人为删 1 行）")
+    add("")
+    add("```")
+    add("VERDICT: " + failed["verdict"])
+    add("FAILED_TABLES: " + ", ".join(failed["failed_tables"]))
+    add("```")
+    add("")
+    add("完整输出见 `docs/evidence/verify-fail.log`，其中 `TABLE audit_events row_count`")
+    add("一行给出 expected/actual/FAIL。")
+    add("")
+    add("## 删除临时实例")
+    add("")
+    add("```bash")
+    add("bash ops/restore/delete_instance.sh --instance " + sqlite_run["instance"])
+    add("```")
+    add("")
+    add("创建时脚本把同一条命令写进实例的 `meta.json`（`delete_command` 字段），")
+    add("演练结束后必须执行并确认实例已不存在。")
+    add("")
+    add("## 发现的问题")
+    add("")
+    add("1. 云 API 不可达：演练使用 provider 层的本地 PostgreSQL / SQLite 实现，")
+    add("   云侧只保留接口契约（`ops/restore/providers/cloud_stub.py`），未做真实调用。")
+    add("2. 逻辑恢复依赖本地桶镜像：`backups/bucket/` 是对象存储的本地替身，")
+    add("   真实环境需替换为对象存储下载步骤。")
+    if pg_run:
+        pg_report = json.loads((EVID / "pg-verify.json").read_text(encoding="utf-8"))
+        add("")
+        add("## 附加：同一次演练在 PostgreSQL 16 上复跑")
+        add("")
+        add("| 项目 | 值 |")
+        add("| --- | --- |")
+        add(row("临时实例", pg_run["instance"] + "（独立数据库）"))
+        add(row("实际耗时", str(pg_run["elapsed"]) + " 秒（脚本内 "
+                  + str(pg_run["summary"]["duration_seconds"]) + " 秒）"))
+        add(row("校验结果", pg_report["verdict"]))
+        add(row("连接串（脱敏）", pg_run["summary"]["dsn_masked"]))
+        add("")
+        add("日志：`docs/evidence/22-pg-pitr-restore.log`、`docs/evidence/23-pg-verify.log`。")
+        add("白名单文本：`docs/evidence/whitelist-postgres.txt`。")
+    add("")
+    add("## 演练记录模板（复制后填写）")
+    add("")
+    add("```markdown")
+    add("| 项目 | 值 |")
+    add("| --- | --- |")
+    add("| 日期 | YYYY-MM-DD |")
+    add("| 执行人 | 姓名 |")
+    add("| 环境 | test / staging / prod |")
+    add("| 目标时间点 | 北京时间 ISO 8601 |")
+    add("| 实际耗时 | 秒（从发起恢复到校验结束） |")
+    add("| 校验结果 | PASS / FAIL（FAIL 列出表名） |")
+    add("| 临时实例名 | drill-YYYYMMDD-HHMMSS |")
+    add("| 删除确认 | 已删除 / 未删除 |")
+    add("| 发现的问题 | 逐条记录，附日志路径 |")
+    add("```")
+    add("")
+    add("## 证据清单")
+    add("")
+    add("| 文件 | 内容 |")
+    add("| --- | --- |")
+    add("| docs/evidence/tests.log | 自动化测试 |")
+    add("| docs/evidence/verify-pass.log | 一致性校验 PASS |")
+    add("| docs/evidence/verify-fail.log | 删 1 行后的 FAIL |")
+    add("| docs/evidence/dry-run.json | --dry-run JSON 摘要 |")
+    add("| docs/evidence/whitelist.txt | 白名单文本证据 |")
+    add("| docs/evidence/drill-record.md | 本文件 |")
+    add("")
+    return "\n".join(lines)
+
+
+def main():
+    prepare()
+    runner = Runner()
+    tests = runner.run("tests.log", ["-m", "pytest", "tests", "-ra"])
+    sqlite_run = drill_sqlite(runner)
+    sqlite_run["steps"] = list(runner.steps)
+    pg_run = drill_postgres(runner)
+    record = drill_record(sqlite_run, pg_run)
+    write_text(EVID / "drill-record.md", record)
+    print(record)
+    tail = tests["output"].strip().splitlines()[-1]
+    print("TESTS: " + tail)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

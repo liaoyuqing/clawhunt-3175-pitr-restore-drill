@@ -1,0 +1,16 @@
+$ python ops/restore/snapshot_source.py --instance source --backend postgres --out var/drill/pg-snapshot.json --state-dir var/drill/pg-state --backup-dir var/drill/pg-backups
+
+SNAPSHOT_WRITTEN: var/drill/pg-snapshot.json
+SNAPSHOT_ID: 659837cb26fe44d7
+SNAPSHOT_CAPTURED_AT: 2026-12-11T05:33:26Z
+TABLE orgs rows=6 max_updated_at=2026-11-09T01:00:00Z head_hash=sha256:ca83dc7c45580e15
+TABLE sites rows=8 max_updated_at=2026-11-19T03:00:00Z head_hash=sha256:7ebd6a8da014d0c9
+TABLE members rows=52 max_updated_at=2026-12-11T04:53:48Z head_hash=sha256:2b5fe1983772fc37
+TABLE resources rows=25 max_updated_at=2026-12-11T04:38:47Z head_hash=sha256:fbc1be877786c481
+TABLE deals rows=30 max_updated_at=2026-12-11T02:57:39Z head_hash=sha256:e873848f3d574ec0
+TABLE knowledge_docs rows=20 max_updated_at=2026-12-04T05:00:00Z head_hash=sha256:f11e0b66fe26a143
+TABLE audit_events rows=1227 max_updated_at=2026-12-11T01:29:26Z head_hash=sha256:47c9d84cc3161857
+TABLE ai_tools rows=8 max_updated_at=2026-12-06T03:00:00Z head_hash=sha256:dbe291eaa34b9cd6
+
+ELAPSED_SECONDS=1.646
+EXIT=0

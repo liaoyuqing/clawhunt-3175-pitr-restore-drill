@@ -1,0 +1,7 @@
+var/
+backups/bucket/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.key
+docs/evidence/*.tmp
