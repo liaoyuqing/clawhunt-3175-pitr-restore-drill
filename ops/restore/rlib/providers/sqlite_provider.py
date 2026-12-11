@@ -7,11 +7,11 @@ by the very same replay engine the PostgreSQL provider calls.
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 from ..adapters import SqliteAdapter
 from ..errors import BackendError
+from ..fsutil import remove_tree
 from .base import Provider
 
 
@@ -41,7 +41,17 @@ class SqliteProvider(Provider):
         folder.mkdir(parents=True, exist_ok=True)
 
     def _delete_backend(self, name: str) -> None:
+        """Remove the instance directory.
+
+        rlib.fsutil.remove_tree retries while Windows still holds instance.db
+        open (PermissionError [WinError 32]); the drill must not fail on a
+        handle that is about to be released.
+        """
         folder = self._root() / name
         if not folder.exists():
             raise BackendError("sqlite instance directory not found: " + str(folder))
-        shutil.rmtree(folder)
+        try:
+            remove_tree(folder)
+        except OSError as exc:
+            raise BackendError("cannot delete sqlite instance directory: " + str(folder),
+                               details={"instance": name, "reason": str(exc)}) from exc

@@ -11,6 +11,13 @@ naming the table), then removes every temporary directory it created.
 Print contract (fixed, in this order):
   QUICKSTART source_rows=8 snapshot_ok=1 verdict_pass=PASS verdict_fail=FAIL failed_table=audit_events cleanup=1
   QUICKSTART_EXIT=0
+
+Cleanup is deterministic, not lucky: every SQLite handle is closed explicitly,
+the temporary tree is removed through rlib.fsutil.remove_tree (which retries
+while Windows still holds a file), and the run fails loudly if anything is
+left behind. Without that, a still open handle keeps instance.db locked and
+the cleanup fails with PermissionError [WinError 32] -- the race this sample
+must not have.
 """
 
 from __future__ import annotations
@@ -22,6 +29,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+import traceback
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +38,7 @@ sys.path.insert(0, str(REPO_ROOT / "ops" / "restore"))
 import verify_restore  # noqa: E402  (the shipped CLI entry point)
 from rlib.adapters import quote_ident  # noqa: E402
 from rlib.config import load_settings  # noqa: E402
+from rlib.fsutil import release_handles, remove_tree  # noqa: E402
 from rlib.providers import get_provider  # noqa: E402
 from rlib.snapshot import build_snapshot  # noqa: E402
 from rlib.tables import load_tables  # noqa: E402
@@ -113,9 +122,14 @@ def main() -> int:
     fail_verdict = "-"
     failed_table = "-"
     cleanup_ok = 0
+    pass_code = -1
+    fail_code = -1
+    fail_lines = []
+    error_lines = []
+    instances_gone = 0
 
-    with tempfile.TemporaryDirectory(prefix="quickstart-") as tmp:
-        tmp_dir = Path(tmp)
+    tmp_dir = Path(tempfile.mkdtemp(prefix="quickstart-"))
+    try:
         state_dir = tmp_dir / "state"
         snapshot_path = tmp_dir / "snapshot.json"
         settings = load_settings(backend="sqlite", env="test",
@@ -157,7 +171,19 @@ def main() -> int:
 
         provider.delete(SOURCE)
         provider.delete(RESTORED)
-        cleanup_ok = int(not provider.exists(SOURCE) and not provider.exists(RESTORED))
+        instances_gone = int(not provider.exists(SOURCE)
+                             and not provider.exists(RESTORED))
+    except Exception:
+        error_lines = traceback.format_exc().splitlines()[-8:]
+    finally:
+        # every handle above is closed; release the remaining cycles and
+        # remove the tree (retried while Windows still holds a file)
+        release_handles()
+        try:
+            remove_tree(tmp_dir)
+        except Exception as exc:
+            error_lines.append("CLEANUP_ERROR: " + str(exc))
+        cleanup_ok = int(instances_gone and not tmp_dir.exists())
 
     elapsed = round(time.time() - started, 3)
     ok = (snapshot_ok == 1 and rows == len(specs)
@@ -171,6 +197,8 @@ def main() -> int:
     print("QUICKSTART_EXIT=" + str(code))
     if code != 0:
         for line in fail_lines:
+            print("  " + line)
+        for line in error_lines:
             print("  " + line)
     print("QUICKSTART_ELAPSED_SECONDS=" + str(elapsed))
     return code

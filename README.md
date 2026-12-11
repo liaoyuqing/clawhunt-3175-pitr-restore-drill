@@ -19,6 +19,11 @@ python examples/quickstart.py
 # QUICKSTART_EXIT=0
 ```
 
+清理是确定性的，不是碰运气：所有 SQLite 句柄显式关闭，临时目录由
+`rlib/fsutil.py` 的 `remove_tree` 删除（Windows 上文件仍被占用时重试），
+`cleanup=1` 表示两个临时实例和临时目录都已清空。连跑 10 次的实测结果见
+`docs/evidence/quickstart-repeat.log`。
+
 完整的季度演练步骤见 [docs/restore-drill.md](docs/restore-drill.md)，
 最近一次演练记录见 [docs/evidence/drill-record.md](docs/evidence/drill-record.md)。
 
@@ -35,7 +40,7 @@ ops/restore/
   drill_break.py        # 演练用：故意破坏数据，验证 FAIL 路径
   make_demo_data.py     # 生成虚构数据集 / 基础备份 / 变更日志 / 源实例
   tables.yml            # 参与比对的目标表与主键、时间列、哈希行数
-  rlib/                 # 全部逻辑（provider 层、回放、快照、报告、加密）
+  rlib/                 # 全部逻辑（provider 层、回放、快照、报告、加密、文件清理）
 docs/
   restore-drill.md      # 演练手册（每季度一次）
   evidence/             # 最近一次演练的全部日志与报告
@@ -98,9 +103,9 @@ RESTORE_DUMP_KEY=...                   # dump 口令，或改用 --key-file / --
 
 ```bash
 pip install -r requirements.txt
-python examples/quickstart.py           # 零前置最小样例（约 0.1 秒）
+python examples/quickstart.py           # 零前置最小样例（脚本内 0.07 秒）
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志
-python -m pytest tests -ra              # 23 个用例，其中 1 个需 RESTORE_PG_* 才跑 PostgreSQL 端到端
+python -m pytest tests -ra              # 27 个用例，其中 1 个需 RESTORE_PG_* 才跑 PostgreSQL 端到端
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →

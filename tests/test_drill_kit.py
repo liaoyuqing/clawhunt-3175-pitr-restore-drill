@@ -14,6 +14,9 @@ import os
 import sqlite3
 import subprocess
 import sys
+import tempfile
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -398,14 +401,58 @@ def test_logical_restore_round_trip(drill):
 
 
 def test_wrong_passphrase_cannot_decrypt():
+    """A wrong passphrase and a tampered byte must both be refused."""
     blob = encrypt_bytes(b"drill payload", "correct-horse")
     assert decrypt_bytes(blob, "correct-horse") == b"drill payload"
     with pytest.raises(Exception):
         decrypt_bytes(blob, "wrong-horse")
     tampered = bytearray(blob)
-    tampered[-1] ^= 0x7F
+    tampered[-1] ^= 0xF0
     with pytest.raises(Exception):
         decrypt_bytes(bytes(tampered), "correct-horse")
+
+
+def test_tampered_dump_is_always_rejected():
+    """Tampering must be detected every time, not only when padding breaks.
+
+    Without an authentication tag a flipped ciphertext byte survives the
+    padding check roughly one time in 256, so the old assertion was flaky.
+    """
+    blob = encrypt_bytes(b"drill payload", "correct-horse")
+    rejected = 0
+    for index in range(64):
+        tampered = bytearray(blob)
+        tampered[-1] ^= (index + 1) & 0xFF
+        try:
+            decrypt_bytes(bytes(tampered), "correct-horse")
+        except Exception:
+            rejected += 1
+    assert rejected == 64
+
+
+def test_legacy_dump_container_is_still_readable():
+    """Version 1 containers (no tag) must stay decryptable."""
+    from cryptography.hazmat.primitives import padding
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    salt = b"s" * 16
+    iv = b"i" * 16
+    key = rlib_crypto_derive("correct-horse", salt)
+    padder = padding.PKCS7(128).padder()
+    padded = padder.update(b"drill payload") + padder.finalize()
+    encryptor = Cipher(algorithms.AES(key), modes.CBC(iv)).encryptor()
+    body = encryptor.update(padded) + encryptor.finalize()
+    legacy = b"RSTOR1\n" + salt + iv + body
+    assert decrypt_bytes(legacy, "correct-horse") == b"drill payload"
+
+
+def rlib_crypto_derive(passphrase: str, salt: bytes) -> bytes:
+    """PBKDF2 key of a version 1 container (32 bytes, 200000 iterations)."""
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+    kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt,
+                     iterations=200000)
+    return kdf.derive(passphrase.encode("utf-8"))
+
 
 
 # -- 8. optional real PostgreSQL backend ---------------------------------
@@ -500,6 +547,45 @@ def test_quickstart_copy_releases_the_file_lock(tmp_path):
     src_db.unlink()  # PermissionError while a handle is still open
     dst_db.unlink()
 
+
+def test_quickstart_is_repeatable_and_leaves_no_temp_state():
+    """Ten consecutive runs must all succeed and clean up after themselves.
+
+    The first version of the sample was flaky: a still open SQLite handle
+    kept instance.db locked on Windows, so the cleanup raised PermissionError
+    [WinError 32] and the process exited 1 without printing the contract.
+    """
+    script = Path(__file__).resolve().parents[1] / "examples" / "quickstart.py"
+    before = set(Path(tempfile.gettempdir()).glob("quickstart-*"))
+    for index in range(10):
+        proc = subprocess.run([sys.executable, str(script)], capture_output=True,
+                              text=True, encoding="utf-8", timeout=300)
+        assert proc.returncode == 0, (index, proc.stdout, proc.stderr)
+        assert "QUICKSTART_EXIT=0" in proc.stdout
+    after = set(Path(tempfile.gettempdir()).glob("quickstart-*"))
+    assert after <= before, "quickstart left temporary directories behind"
+
+
+def test_sqlite_delete_retries_while_a_handle_is_released(tmp_path):
+    """Deleting an instance must survive a handle that closes a moment later."""
+    settings = load_settings(backend="sqlite", env="test",
+                             state_dir=tmp_path / "state", environ={})
+    provider = get_provider(settings, "sqlite")
+    provider.create_empty("locked", meta={"kind": "test"})
+    db = provider.db_path("locked")
+    conn = sqlite3.connect(str(db), check_same_thread=False)
+    conn.execute("CREATE TABLE t(a)")
+    conn.commit()
+
+    def release():
+        time.sleep(0.2)
+        conn.close()
+
+    worker = threading.Thread(target=release)
+    worker.start()
+    provider.delete("locked")
+    worker.join()
+    assert not provider.exists("locked")
 
 def test_cloud_stub_needs_the_simulated_flag(tmp_path):
     """Without --allow-simulated the stub refuses with BackendError (exit 4)."""
