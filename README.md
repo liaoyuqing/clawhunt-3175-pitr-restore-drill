@@ -14,10 +14,14 @@ bash ops/restore/delete_instance.sh --instance drill-20261211
 最小的零前置验证（不需要 PostgreSQL、不需要云账号、不需要任何已有状态）：
 
 ```bash
+cd <仓库根目录>
 python examples/quickstart.py
 # QUICKSTART source_rows=8 snapshot_ok=1 verdict_pass=PASS verdict_fail=FAIL failed_table=audit_events cleanup=1
 # QUICKSTART_EXIT=0
 ```
+
+它只 import 仓库自带的 `ops/restore/rlib`（脚本自己把 `ops/restore` 插到 `sys.path`），
+所以从仓库根执行即可：不需要 `PYTHONPATH=.`，不需要 `pip install`，也不需要先建 `var/`。
 
 清理是确定性的，不是碰运气：所有 SQLite 句柄显式关闭，临时目录由
 `rlib/fsutil.py` 的 `remove_tree` 删除（Windows 上文件仍被占用时重试），
@@ -63,8 +67,30 @@ provider 层把「云控制面」与「数据面」分开，同一套校验逻�
 | `cloud` | **接口占位**，无数据面 | 仅生成计划与资源描述，需 `--allow-simulated` |
 
 选择方式：`--backend postgres`，或环境变量 `RESTORE_BACKEND`。
+
+**恢复机制（照实写）**：两个本地后端都用「基础备份 + 变更日志回放到目标时间点」来物化实例
+（`rlib/replay.py` 的 `materialize()`：先 `load_base()` 灌基础备份，再 `replay()` 逐条应用目标时间点之前的变更），
+这是**逻辑回放**，不是 WAL redo。要换成 WAL 级 PITR，只需替换 provider，不用改演练流程、
+校验器和手册，接入清单见下一节。
 删除临时库时脚本会先看服务器版本：13 及以上用 `DROP DATABASE ... WITH (FORCE)`，
 更老的服务器先 `pg_terminate_backend` 再普通 `DROP`（10.x 没有 `WITH (FORCE)`）。
+
+## WAL 级 PITR 接入清单（本仓库未启用）
+
+本仓库实跑的是「基础备份 + 变更日志回放」，不是 WAL redo；下面是把它换成真 WAL 恢复的
+最小改动面，代码里已留钩子（`Provider.supports_wal_recovery()` 默认返回 `False`）：
+
+| 位置 | 现在做什么 | 换成 WAL 恢复时改成 |
+| --- | --- | --- |
+| `ops/restore/rlib/providers/local_pg.py` `_create_backend()` | `CREATE DATABASE ... TEMPLATE template0` | `pg_basebackup -D <数据目录>`，写 `restore_command` 与 `recovery_target_time = '<目标时间点>'`（PG12+ 用 `recovery.signal`），再启动该数据目录 |
+| `ops/restore/rlib/providers/base.py` `create()` | 建库后 `materialize()` 回放变更 | 数据目录已由 WAL 恢复到目标时间点，跳过 `materialize()`，只写 `meta.json` 与白名单 |
+| `ops/restore/rlib/providers/base.py` `supports_wal_recovery()` | 返回 `False` | 返回 `True`，演练记录里就会写「WAL 恢复」而不是「变更回放」 |
+| `ops/restore/rlib/providers/cloud_stub.py` `_create_backend()` | 只记一条 `rds:RestoreDBInstanceToPointInTime` 调用记录 | 真正调托管服务的按时间点恢复接口（该接口本身即 WAL/PITR 恢复） |
+| `_delete_backend()` / `delete_command()` | 删库 / 打印删除命令 | 删实例 / 打印托管服务的删除命令 |
+
+为什么本次没启用：本机没有云控制面凭据与 API，也没有 PostgreSQL 16 的服务端二进制
+（只有 10.7 的 `pg_dump`/`pg_restore` 客户端），`pg_basebackup` + WAL 归档链路无处落。
+演练脚本、校验器、白名单断言、手册与证据格式都不随机制变化。
 
 ## 诚实声明（mock 面）
 
@@ -73,6 +99,9 @@ provider 层把「云控制面」与「数据面」分开，同一套校验逻�
   且没有数据面：对它跑一致性校验会直接报 `backend_error`。
 * 本次实测走的是 `sqlite`（默认）与真实 `postgres` 16.16 两个后端，
   两者用同一份 Python 校验代码、同一份 `tables.yml`。
+* **主证据是真 PostgreSQL 16 上的演练**（`docs/evidence/20-*`~`23-*`、`28-*`~`29-*`）；
+  `sqlite` 只是给「没有 PostgreSQL 的机器」复跑同一套校验口径用，不是主证据。
+* 恢复机制是「基础备份 + 变更日志回放」（逻辑回放），不是 WAL redo；WAL 接入清单见上一节。
 * 对象存储同样是本地替身：`backups/bucket/` 代替 backups 桶，
   `logical_restore.py` 从该目录取 `<日期>` 的对象；换成真实对象存储时只替换取对象那一步。
 * 数据集是虚构的（`make_demo_data.py`，固定随机种子），不含任何真实用户数据。

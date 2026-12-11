@@ -8,6 +8,13 @@ care which backend is in use:
   * hand back an adapter that can be verified
   * delete it, and print the operator command that does the same thing
   * describe it with a masked connection string
+
+Recovery mechanism (stated plainly): the local backends materialize the
+instance from the base backup plus the change log, i.e. a logical replay up
+to the target instant -- not a WAL redo. Swapping in WAL-level PITR is a
+provider change, not a change to the drill: subclass this module and override
+create() (and _create_backend) with pg_basebackup + recovery_target_time, or
+point the cloud backend at the managed service's point-in-time restore API.
 """
 
 from __future__ import annotations
@@ -60,6 +67,17 @@ class Provider:
 
     def _delete_backend(self, name: str) -> None:
         raise NotImplementedError
+
+    def supports_wal_recovery(self) -> bool:
+        """True only for a provider that replays WAL up to recovery_target_time.
+
+        The bundled providers answer False: they rebuild the instance from the
+        base backup plus the change log (a logical replay). A subclass that
+        runs pg_basebackup and starts the server with recovery_target_time
+        overrides this to True, and the drill record then reports WAL-level
+        recovery instead of replay.
+        """
+        return False
 
     # -- point-in-time create --------------------------------------------
     def create(self, name: str, target: datetime, whitelist_cidrs=None,

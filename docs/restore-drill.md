@@ -47,6 +47,14 @@
 步骤 3 的 JSON 摘要含 `instance`、`target_time.utc/beijing`、`duration_seconds`、
 `whitelist.allowed_cidrs`、`dsn_masked`（口令/主机已脱敏），直接抄进演练记录。
 
+### 3.1 恢复机制（照实写，不是 WAL）
+
+本地后端用「基础备份 + 变更日志回放到目标时间点」物化实例：`rlib/replay.py` 先
+`load_base()` 灌基础备份，再 `replay()` 逐条应用目标时间点之前的 insert/update/delete。
+这是**逻辑回放**，不是 WAL redo；WAL 级 PITR 的接入点是 provider 层
+（`providers/local_pg.py` 的 `_create_backend` 改为 `pg_basebackup` + `recovery_target_time`，
+并让 `supports_wal_recovery()` 返回 `True`），演练脚本、校验器与证据格式不变。
+
 ## 4. RTO 的判定
 
 - **计时起点**：执行步骤 3 的那一秒（人按下回车）。
