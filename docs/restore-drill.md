@@ -199,6 +199,29 @@ python scripts/capture_whitelist.py --whitelist docs/evidence/whitelist.json
 同值文本日志 `docs/checks/ac-states.log`（字段：AC / 状态项 / 期望值 / 实测值 / 证据文件）
 由 `scripts/run_evidence.py` 实跑后按日志现算生成，供只读正文的平台侧核对。
 
+### 10.1 云控制面接口桩（AC3 演示）
+
+本单依赖条款允许“接口桩或 mock”。演练用的是**云控制面接口桩**：`scripts/mock_cloud_api.py`
+在本机回环上实现创建、回读、删除三个动作，不伪造数据面。数据面仍由第 3 节的真实 PG16
+物理 PITR 证明；上线时只替换 endpoint 与凭证，调用形状不变。
+
+```bash
+python scripts/mock_cloud_api.py --port 18080 --bastion-cidr 10.20.5.0/24
+python scripts/cloud_api_demo.py --screenshot docs/evidence/screenshots/73-ac3-cloud-sg.png
+```
+
+| 方法 | 路径 | 入参/字段 | 响应 |
+| --- | --- | --- | --- |
+| POST | `/instances` | `name`、`bastion_cidr` | 201；`instance.endpoint`、`security_group.ingress=[10.20.5.0/24]`、`default_sg_bound=false` |
+| GET | `/instances/{name}` | 实例名 | 200 当前记录；不存在 404 |
+| DELETE | `/instances/{name}` | 实例名 | 200 `deleted=true`；不存在 404 |
+
+`72-cloud-api.log` 保留 POST/GET/DELETE 的请求与**完整 JSON 响应**；`cloud_api_demo.py` 断言
+`INGRESS` 只含堡垒机网段、默认安全组未绑定、无 `0.0.0.0/0`，删除后 GET 为 404。
+`screenshots/73-ac3-cloud-sg.png` 是该 JSON 响应的深色终端式页面截图，页头明确写
+“mock 云 API 响应（接口桩）/ 非生产控制台”；它证明的是控制面返回的安全组配置，
+不是生产控制台，也不替代本地 `whitelist.json` 与 `pg_hba` 断言。
+
 ## 11. 逻辑 dump 容器与口令文件
 
 桶里的 `pg-dump-<日期>.dump.enc` 默认是 **RSTOR4** 信封：`RSTOR4\n` + key_id_len(1) +

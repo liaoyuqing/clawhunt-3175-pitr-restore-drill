@@ -469,6 +469,7 @@ def drill_record(sqlite_run, pg_run, fc_run=None):
     add("| docs/evidence/whitelist.txt | 白名单文本证据 |")
     add("| docs/evidence/70-security-selfcheck.log | 密钥/实例隔离与清理自检 |")
     add("| docs/evidence/71-sg-drift.log | 安全组导出 PASS + DRIFT 反例 |")
+    add("| docs/evidence/72-cloud-api.log | mock 云 API 接口桩：创建/回读/删除 |")
     add("| docs/evidence/drill-record.md | 本文件 |")
     add("")
     return "\n".join(lines)
@@ -496,6 +497,7 @@ def write_ac_states(sqlite_run, pg_run, fc_run=None):
     shot_log = read_log("10-whitelist-screenshots.log")
     key_log = read_log("11-key-permissions.log")
     envelope_log = read_log("12-envelope-kms.log")
+    cloud_log = read_log("72-cloud-api.log")
     container_log = read_log("32-fc-dump-container.log")
     tests_log = read_log("tests.log")
     tests_lines = [line.strip() for line in tests_log.splitlines()
@@ -536,6 +538,14 @@ def write_ac_states(sqlite_run, pg_run, fc_run=None):
          png_facts("whitelist-check.png"), "docs/evidence/screenshots/whitelist-check.png"),
         ("AC3", "截图 3 pg_hba 片段", "docs/evidence/screenshots/pg-hba-fragment.png",
          png_facts("pg-hba-fragment.png"), "docs/evidence/screenshots/pg-hba-fragment.png"),
+        ("AC3", "云 API 接口桩", "INGRESS 仅堡垒机且默认 SG 未绑定",
+         "result=" + str("RESULT PASS" in cloud_log)
+         + " ingress=" + str('INGRESS=["10.20.5.0/24"]' in cloud_log)
+         + " default_sg_bound=false=" + str("DEFAULT_SG_BOUND=false" in cloud_log)
+         + " deleted=" + str("deleted: true" in cloud_log),
+         "docs/evidence/72-cloud-api.log"),
+        ("AC3", "截图 4 mock 云 API 安全组", "docs/evidence/screenshots/73-ac3-cloud-sg.png",
+         png_facts("73-ac3-cloud-sg.png"), "docs/evidence/screenshots/73-ac3-cloud-sg.png"),
         ("AC3", "截图渲染日志", "SCREENSHOT: 三行且 RESULT: 3 screenshots",
          "shots=" + str(shot_log.count("SCREENSHOT: docs"))
          + " result=" + str("RESULT: 3 screenshots" in shot_log),
@@ -583,7 +593,6 @@ def main():
     fc_run = drill_fc_rig(runner)
     record = drill_record(sqlite_run, pg_run, fc_run)
     write_text(EVID / "drill-record.md", record)
-    write_ac_states(sqlite_run, pg_run, fc_run)
     runner.run("70-security-selfcheck.log", [
         "scripts/security_selfcheck.py",
         "--work-dir", "var/drill",
@@ -594,6 +603,11 @@ def main():
         "--expected", "docs/evidence/whitelist.json",
         "--drift-export", "docs/evidence/samples/sg-drift.json",
     ])
+    runner.run("72-cloud-api.log", [
+        "scripts/cloud_api_demo.py",
+        "--screenshot", "docs/evidence/screenshots/73-ac3-cloud-sg.png",
+    ])
+    write_ac_states(sqlite_run, pg_run, fc_run)
     print(record)
     tail = tests["output"].strip().splitlines()[-1]
     print("TESTS: " + tail)

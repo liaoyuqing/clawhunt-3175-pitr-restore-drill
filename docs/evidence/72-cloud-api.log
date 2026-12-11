@@ -1,0 +1,113 @@
+$ python scripts/cloud_api_demo.py --screenshot docs/evidence/screenshots/73-ac3-cloud-sg.png
+
+MOCK_CLOUD_API_ENDPOINT http://127.0.0.1:54154
+MOCK_CLOUD_API_MODE interface-stub (not a production console)
+BASTION_CIDR 10.20.5.0/24
+REQUEST POST /instances {"name": "ac3-demo", "bastion_cidr": "10.20.5.0/24"}
+RESPONSE_STATUS 201
+RESPONSE_JSON:
+{
+  "request_id": "req-bb453c653796",
+  "simulated": true,
+  "mock": true,
+  "note": "mock cloud API interface stub (not a production console)",
+  "instance": {
+    "name": "ac3-demo",
+    "status": "available",
+    "endpoint": {
+      "host": "127.0.0.1",
+      "port": 5432,
+      "database": "restore_drill_ac3-demo",
+      "dsn_masked": "postgresql://drill_user:***@127.0.0.1:5432/restore_drill_ac3-demo"
+    },
+    "security_group": {
+      "name": "sg-ac3-demo",
+      "policy": "bastion-only",
+      "default_sg_bound": false,
+      "ingress": [
+        {
+          "protocol": "tcp",
+          "port": 5432,
+          "cidr": "10.20.5.0/24",
+          "description": "bastion jump host only"
+        }
+      ]
+    }
+  },
+  "created_at": "2026-12-11T20:59:51Z"
+}
+REQUEST GET /instances/ac3-demo
+RESPONSE_STATUS 200
+RESPONSE_JSON:
+{
+  "request_id": "req-bb453c653796",
+  "simulated": true,
+  "mock": true,
+  "note": "mock cloud API interface stub (not a production console)",
+  "instance": {
+    "name": "ac3-demo",
+    "status": "available",
+    "endpoint": {
+      "host": "127.0.0.1",
+      "port": 5432,
+      "database": "restore_drill_ac3-demo",
+      "dsn_masked": "postgresql://drill_user:***@127.0.0.1:5432/restore_drill_ac3-demo"
+    },
+    "security_group": {
+      "name": "sg-ac3-demo",
+      "policy": "bastion-only",
+      "default_sg_bound": false,
+      "ingress": [
+        {
+          "protocol": "tcp",
+          "port": 5432,
+          "cidr": "10.20.5.0/24",
+          "description": "bastion jump host only"
+        }
+      ]
+    }
+  },
+  "created_at": "2026-12-11T20:59:51Z"
+}
+INGRESS=["10.20.5.0/24"]
+DEFAULT_SG_BOUND=false
+INTERNET_RULES=[]
+REQUEST DELETE /instances/ac3-demo
+RESPONSE_STATUS 200
+RESPONSE_JSON:
+{
+  "request_id": "req-963b36194272",
+  "simulated": true,
+  "instance": {
+    "name": "ac3-demo",
+    "status": "deleted"
+  },
+  "deleted": true
+}
+REQUEST GET /instances/ac3-demo after delete
+RESPONSE_STATUS 404
+RESPONSE_JSON:
+{
+  "error": {
+    "code": "not_found",
+    "message": "ac3-demo"
+  },
+  "simulated": true
+}
+ASSERT create_201=1
+ASSERT get_200=1
+ASSERT ingress_only_bastion=1
+ASSERT default_sg_not_bound=1
+ASSERT no_internet_rule=1
+ASSERT delete_200=1
+ASSERT get_after_delete_404=1
+SCREENSHOT docs/evidence/screenshots/73-ac3-cloud-sg.png
+SCREENSHOT_SIZE 1180x1082
+SCREENSHOT_BYTES 28330
+SCREENSHOT_SHA256 e5c2b78f641fd6a07386c28a03f51c316376455dfcec9df07b42850ca6cbb42b
+SCREENSHOT_BROWSER C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
+RESULT PASS
+EXIT=0
+
+ELAPSED_SECONDS=3.852
+EXIT=0

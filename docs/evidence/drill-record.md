@@ -138,5 +138,7 @@ FAIL 并点名 `audit_events`。日志见 `docs/evidence/03-pitr-restore.log`、
 | docs/evidence/29-pg-delete.log | 删除临时实例 |
 | docs/evidence/70-security-selfcheck.log | 密钥/实例隔离、权限与 cleanup 自检 |
 | docs/evidence/71-sg-drift.log | 云安全组导出漂移校验（PASS/DRIFT 反例） |
+| docs/evidence/72-cloud-api.log | 云控制面接口桩：创建/回读/删除与 SG 断言 |
+| docs/evidence/screenshots/73-ac3-cloud-sg.png | mock 云 API 响应截图（接口桩） |
 | docs/evidence/pg-native-summary.json | 机器可读汇总 |
 | docs/evidence/drill-record.md | 本文件 |

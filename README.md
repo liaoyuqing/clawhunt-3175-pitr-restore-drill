@@ -50,6 +50,10 @@ docs/
   evidence/             # 最近一次演练的全部日志与报告
 examples/quickstart.py  # 零前置最小样例（临时目录自建库，独立入口）
 scripts/run_evidence.py # 一键复跑整场演练并重建证据
+scripts/preflight_pg.py         # PG16 六二进制/版本/env 预检，缺失非 0
+scripts/pg_native_drill.py     # AC1 一键原生演练（建源→备份→漂移→恢复→校验→删源）
+scripts/mock_cloud_api.py      # AC3 云 API 接口桩（POST/GET/DELETE /instances）
+scripts/cloud_api_demo.py      # 创建→回读 SG→断言→删除，可拍 73 截图
 scripts/capture_whitelist.py    # headless 浏览器把真实白名单与真实校验输出拍成 PNG
 scripts/check_dump_container.py # 解封 RSTOR4 信封，确认内层是 pg_dump -Fc 并跑 pg_restore --list
 scripts/check_key_file.py       # 验证口令文件仅属主可读、放宽权限后会被拒绝
