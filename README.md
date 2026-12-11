@@ -62,8 +62,8 @@ provider 层把「云控制面」与「数据面」分开，同一套校验逻�
 
 | 后端 | 用途 | 临时实例是什么 |
 | --- | --- | --- |
-| `sqlite`（默认） | 零依赖复现，任何人 clone 后可直接跑通 | `var/restore/instances/<name>/instance.db` |
-| `postgres` | 真 PostgreSQL 16 | 同一实例上的独立数据库 `restore_drill_<env>_<name>` |
+| `sqlite`（默认） | 零依赖离线复跑（不是主证据） | `var/restore/instances/<name>/instance.db` |
+| `postgres` | **主证据**：真 PostgreSQL 16 | 同一实例上的独立数据库 `restore_drill_<env>_<name>` |
 | `cloud` | **接口占位**，无数据面 | 仅生成计划与资源描述，需 `--allow-simulated` |
 
 选择方式：`--backend postgres`，或环境变量 `RESTORE_BACKEND`。
