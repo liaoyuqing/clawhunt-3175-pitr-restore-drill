@@ -1,39 +1,39 @@
 $ python scripts/check_dump_container.py --dump var/drill/fc-backups/bucket/test/pg-dump-2026-12-11.dump.enc --key-file var/drill/dump.key --work-dir var/drill --list-log docs/evidence/pg-restore-list.log
 
 OBJECT_FILE: var/drill/fc-backups/bucket/test/pg-dump-2026-12-11.dump.enc
-OBJECT_BYTES: 317319
-OBJECT_SHA256: a7d5ec9c00534d45294559cb3f29a6f61d72dda56649ef5c82f4118e233fc42c
-OBJECT_MAGIC: RSTOR2
+OBJECT_BYTES: 316692
+OBJECT_SHA256: 9a71884a17a61b952f95a9ebedaa42a83fb6e5acbb96122759a96842da0791fa
+OBJECT_MAGIC: RSTOR3
 DUMP_FILE: var/drill/fc-backups/bucket/test/pg-dump-2026-12-11.dump.enc
-DUMP_BYTES: 317241
-DUMP_SHA256: 0de01383e5061d68605559398b2ca97f9328e87a3d4af67b3d2c41760f1f7ec8
+DUMP_BYTES: 316641
+DUMP_SHA256: 0dc0a269af73f1408fdedd79b704c3686c7667a3aef809aae402071237dc4ca2
 DUMP_MAGIC: PGDMP
-DUMP_HEADER_HEX: 50 47 44 4D 50 01 0D 00 04 08 01
-DUMP_ARCHIVE: pg_dump archive v1.13-0 CUSTOM int=4 off=8 bytes=317241
+DUMP_HEADER_HEX: 50 47 44 4D 50 01 0F 00 04 08 01
+DUMP_ARCHIVE: pg_dump archive v1.15-0 CUSTOM int=4 off=8 bytes=316641
 KEY_SOURCE: file:var/drill/dump.key (sha256:ce7089c4d7d09feb)
 SEALED_FILE: var\drill\dump-container.check.enc
-SEALED_MAGIC: RSTOR2
-SEALED_BYTES: 317319
-SEALED_SHA256: 5155fb1ed6fd2e02240eadc36e2c12dedaf6a6600a2b0b171d6485eaa42cf52c
-DECRYPTED_BYTES: 317241
-DECRYPTED_SHA256: 0de01383e5061d68605559398b2ca97f9328e87a3d4af67b3d2c41760f1f7ec8
+SEALED_MAGIC: RSTOR3
+SEALED_BYTES: 316692
+SEALED_SHA256: d8e2d7ff19ac238caa7450a0c90ad3a2a61208db03e02fef5a7a4b8c341c0961
+DECRYPTED_BYTES: 316641
+DECRYPTED_SHA256: 0dc0a269af73f1408fdedd79b704c3686c7667a3aef809aae402071237dc4ca2
 ROUNDTRIP_BYTES_EQUAL: 1
-PG_RESTORE: pg_restore (PostgreSQL) 10.7
+PG_RESTORE: pg_restore (PostgreSQL) 16.4
 PG_RESTORE_LIST_EXIT: 0
 PG_RESTORE_LIST_LOG: docs\evidence\pg-restore-list.log
-PG_RESTORE_TOC_ENTRIES: 29
-PG_RESTORE_HEADER: Archive created at 2026-12-11 21:22:07
+PG_RESTORE_TOC_ENTRIES: 24
+PG_RESTORE_HEADER: Archive created at 2026-12-12 02:35:43
 PG_RESTORE_HEADER: dbname: archive_rig_test_source
-PG_RESTORE_HEADER: TOC Entries: 32
-PG_RESTORE_HEADER: Compression: 0
-PG_RESTORE_HEADER: Dump Version: 1.13-0
+PG_RESTORE_HEADER: TOC Entries: 28
+PG_RESTORE_HEADER: Compression: none
+PG_RESTORE_HEADER: Dump Version: 1.15-0
 PG_RESTORE_HEADER: Format: CUSTOM
 PG_RESTORE_HEADER: Integer: 4 bytes
 PG_RESTORE_HEADER: Offset: 8 bytes
-PG_RESTORE_HEADER: Dumped from database version: 10.7
-PG_RESTORE_HEADER: Dumped by pg_dump version: 10.7
+PG_RESTORE_HEADER: Dumped from database version: 16.4
+PG_RESTORE_HEADER: Dumped by pg_dump version: 16.4
 PG_RESTORE_HEADER: Selected TOC Entries:
-RESULT: decrypted payload lists 29 TOC entries as a pg_dump v1.13-0 archive
+RESULT: decrypted payload lists 24 TOC entries as a pg_dump v1.15-0 archive
 
-ELAPSED_SECONDS=0.724
+ELAPSED_SECONDS=0.839
 EXIT=0

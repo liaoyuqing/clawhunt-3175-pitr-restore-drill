@@ -6,19 +6,24 @@ KEY_SECRET_ON_COMMAND_LINE: 0
 KEY_SECRET_IN_OUTPUT: 0
 KEY_PLATFORM: windows
 KEY_MODE: None
-KEY_ACL_PRINCIPALS: WIN-CSK7PM8R800\Administrator
-KEY_ACL_DETAIL: WIN-CSK7PM8R800\Administrator
+KEY_ACL_PRINCIPALS: S-1-5-21-761034419-451167393-828766392-500
+KEY_ACL_DETAIL: owner=S-1-5-21-761034419-451167393-828766392-500; S-1-5-21-761034419-451167393-828766392-500:allow:0x00120089
+KEY_ACL_OWNER_SID: S-1-5-21-761034419-451167393-828766392-500
+KEY_ACL_ACE: S-1-5-21-761034419-451167393-828766392-500 allow 0x00120089 inherited=0
+KEY_NON_OWNER_ALLOW: 0
 KEY_OWNER_ONLY: 1
 KEY_ACL_RAW: var\drill\dump.key.check WIN-CSK7PM8R800\Administrator:(R)
 KEY_ACL_RAW: Successfully processed 1 files; Failed processing 0 files
 KEY_GUARD_ACCEPTS: 1
 KEY_READ_MATCH: 1
-KEY_FINGERPRINT: sha256:9714f8fdd37217ae
+KEY_FINGERPRINT: sha256:d9634ae59d0406e9
 KEY_LOOSENED_OWNER_ONLY: 0
+KEY_LOOSENED_NON_OWNER_ALLOW: 1
+KEY_LOOSENED_ALLOW_ACE: S-1-1-0 0x00120089
 KEY_GUARD_REFUSED: 1
-KEY_GUARD_ERROR: key file var\drill\dump.key.check is readable by Everyone; run chmod 600 on it (Windows: icacls <file> /inheritance:r /grant:r %USERNAME%:R) before running the drill
+KEY_GUARD_ERROR: key file var\drill\dump.key.check is readable by S-1-1-0; run chmod 600 on it (Windows: icacls <file> /inheritance:r /grant:r %USERNAME%:R) before running the drill
 KEY_FILE_REMOVED: 1
 RESULT: key file is owner-only and the guard refuses it once another principal can read it
 
-ELAPSED_SECONDS=0.496
+ELAPSED_SECONDS=0.396
 EXIT=0

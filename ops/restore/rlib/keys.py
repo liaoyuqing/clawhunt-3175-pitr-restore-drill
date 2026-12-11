@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-import re
 import stat
 import subprocess
 from pathlib import Path
@@ -29,7 +28,6 @@ from .errors import UsageError
 # Well-known principals that already hold system-wide rights on Windows;
 # an ACE for them is not a leak of the passphrase to another user account.
 WINDOWS_SYSTEM_PRINCIPALS = ("system", "administrators", "trustedinstaller")
-_ACE_LINE = re.compile(r"^\s*(?P<principal>.+?):\((?P<rights>[A-Z,]+)\)\s*$")
 
 
 def _exe(name: str) -> str:
@@ -48,7 +46,8 @@ def restrict(path) -> None:
         user = os.environ.get("USERNAME", "")
         proc = subprocess.run(
             ["icacls", str(path), "/inheritance:r", "/grant:r", user + ":R"],
-            capture_output=True, text=True, check=False)
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            check=False)
         if proc.returncode != 0:
             detail = (proc.stdout or proc.stderr or "").strip().splitlines()
             raise UsageError(
@@ -71,7 +70,8 @@ def write_key_file(path, secret: str) -> Path:
             if os.name == "nt":
                 subprocess.run(["icacls", str(path), "/grant:r",
                                 os.environ.get("USERNAME", "") + ":F"],
-                               capture_output=True, text=True, check=False)
+                               capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", check=False)
             path.unlink()
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     if hasattr(os, "O_BINARY"):
@@ -104,42 +104,124 @@ def discard(path) -> None:
         path.unlink()
 
 
+def _windows_security(path: Path) -> dict:
+    """Enumerate the real owner SID and every allow ACE via Win32."""
+    import ctypes
+    from ctypes import wintypes
+
+    class AceHeader(ctypes.Structure):
+        _fields_ = [("AceType", ctypes.c_ubyte), ("AceFlags", ctypes.c_ubyte),
+                    ("AceSize", ctypes.c_ushort)]
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi32.GetSecurityInfo.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p)]
+    advapi32.GetSecurityInfo.restype = wintypes.DWORD
+    advapi32.GetAce.argtypes = [ctypes.c_void_p, wintypes.DWORD,
+                                ctypes.POINTER(ctypes.c_void_p)]
+    advapi32.GetAce.restype = ctypes.c_int
+    advapi32.ConvertSidToStringSidW.argtypes = [
+        ctypes.c_void_p, ctypes.POINTER(ctypes.c_wchar_p)]
+    advapi32.ConvertSidToStringSidW.restype = ctypes.c_int
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+    kernel32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+    def sid_to_text(psid):
+        out = ctypes.c_wchar_p()
+        if not advapi32.ConvertSidToStringSidW(psid, ctypes.byref(out)):
+            return None
+        try:
+            return out.value
+        finally:
+            kernel32.LocalFree(ctypes.cast(out, ctypes.c_void_p))
+
+    handle = kernel32.CreateFileW(
+        str(path), 0x80000000, 0x00000001 | 0x00000002, None, 3, 0, None)
+    if not handle or handle == wintypes.HANDLE(-1).value:
+        raise OSError(ctypes.get_last_error(), "CreateFileW failed")
+    owner = ctypes.c_void_p()
+    group = ctypes.c_void_p()
+    dacl = ctypes.c_void_p()
+    sacl = ctypes.c_void_p()
+    sd = ctypes.c_void_p()
+    try:
+        rc = advapi32.GetSecurityInfo(
+            handle, 1, 0x00000001 | 0x00000004, ctypes.byref(owner),
+            ctypes.byref(group), ctypes.byref(dacl), ctypes.byref(sacl),
+            ctypes.byref(sd))
+        if rc != 0:
+            raise OSError(rc, "GetSecurityInfo failed")
+        owner_sid = sid_to_text(owner)
+        aces = []
+        if dacl.value:
+            index = 0
+            while True:
+                ace = ctypes.c_void_p()
+                if not advapi32.GetAce(dacl, index, ctypes.byref(ace)):
+                    break
+                header = ctypes.cast(ace, ctypes.POINTER(AceHeader)).contents
+                mask = ctypes.cast(ace.value + 4,
+                                   ctypes.POINTER(ctypes.c_uint32)).contents.value
+                sid = sid_to_text(ctypes.c_void_p(ace.value + 8))
+                allow = header.AceType == 0
+                aces.append({"sid": sid, "allow": allow,
+                             "rights": "0x%08x" % mask,
+                             "inherited": bool(header.AceFlags & 0x10)})
+                index += 1
+        return {"owner_sid": owner_sid, "aces": aces, "dacl_present": bool(dacl.value)}
+    finally:
+        kernel32.CloseHandle(handle)
+        if sd.value:
+            kernel32.LocalFree(sd)
+
+
 def permissions(path) -> dict:
     """Report who can read the key file; owner_only must be True before use."""
     path = Path(path)
     if not path.exists():
         raise UsageError("key file not found: " + str(path))
     if os.name == "nt":
-        proc = subprocess.run(["icacls", str(path)], capture_output=True,
-                              text=True, check=False)
-        text = (proc.stdout or "") + (proc.stderr or "")
+        try:
+            info = _windows_security(path)
+        except Exception as exc:  # fail closed: an unreadable ACL is not owner-only
+            return {"platform": "windows", "mode": None, "principals": [],
+                    "aces": [], "owner_sid": None, "unexpected": [],
+                    "owner_only": False,
+                    "detail": "cannot read ACL: " + str(exc)}
+        aces = info["aces"]
         principals = []
-        # icacls prints "<path> <principal>:(R)" on the first ACE line, so the
-        # file name has to come off before the principal is compared
-        prefixes = (str(path), path.name, str(path.resolve()))
-        for line in text.splitlines():
-            match = _ACE_LINE.match(line)
-            if not match:
-                continue
-            principal = match.group("principal").strip()
-            for prefix in prefixes:
-                if principal.startswith(prefix):
-                    principal = principal[len(prefix):].strip()
-                    break
-            if principal and principal not in principals:
-                principals.append(principal)
-        me = _short_principal(os.environ.get("USERNAME", "")).lower()
-        strangers = [p for p in principals
-                     if _short_principal(p).lower() != me
-                     and _short_principal(p).lower() not in WINDOWS_SYSTEM_PRINCIPALS]
+        for ace in aces:
+            name = ace["sid"] or "unknown"
+            if name not in principals:
+                principals.append(name)
+        strangers = [a["sid"] for a in aces
+                     if a["allow"] and a["sid"] != info["owner_sid"]]
+        owner_only = (info["owner_sid"] is not None and info["dacl_present"]
+                      and any(a["allow"] for a in aces) and not strangers)
         return {"platform": "windows", "mode": None,
-                "principals": principals, "unexpected": strangers,
-                "owner_only": not strangers and bool(principals),
-                "detail": ", ".join(principals) or "empty ACL"}
+                "principals": principals, "aces": aces,
+                "owner_sid": info["owner_sid"], "unexpected": strangers,
+                "owner_only": owner_only,
+                "detail": (("owner=" + (info["owner_sid"] or "-") + "; ")
+                           + ("; ".join((a["sid"] or "unknown") + ":"
+                                        + ("allow" if a["allow"] else "deny")
+                                        + ":" + a["rights"] for a in aces)
+                              or "empty ACL"))}
     mode = stat.S_IMODE(path.stat().st_mode)
+    owner_ok = (not hasattr(os, "geteuid")) or path.stat().st_uid == os.geteuid()
     return {"platform": "posix", "mode": "0o%03o" % mode,
-            "principals": [], "unexpected": [],
-            "owner_only": (mode & 0o077) == 0, "detail": "0o%03o" % mode}
+            "principals": [], "aces": [],
+            "unexpected": [] if owner_ok else ["uid:" + str(path.stat().st_uid)],
+            "owner_only": (mode & 0o077) == 0 and owner_ok,
+            "detail": "0o%03o" % mode + (" owner_ok=1" if owner_ok else " owner_ok=0")}
 
 
 def assert_owner_only(path) -> dict:

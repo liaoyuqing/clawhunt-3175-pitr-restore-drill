@@ -426,7 +426,28 @@ def test_sealed_object_is_recognised_and_round_trips_byte_for_byte():
     sealed = encrypt_bytes(archive, DUMP_PASS)
     assert crypto.is_sealed(sealed)
     assert not crypto.is_sealed(archive)
+    assert sealed.startswith(b"RSTOR3\n")
+    assert len(sealed) == 7 + 16 + 12 + len(archive) + 16
     assert decrypt_bytes(sealed, DUMP_PASS) == archive
+
+
+def test_restor3_aes_gcm_known_vector_and_nonce_tag_tamper():
+    """RSTOR3 is AES-256-GCM; NIST vector + nonce/tag tamper must fail."""
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    key = bytes(32)
+    nonce = bytes(12)
+    plain = bytes(16)
+    out = AESGCM(key).encrypt(nonce, plain, None)
+    assert out.hex() == ("cea7403d4d606b6e074ec5d3baf39d18"
+                         "d0d1c8a799996bf0265b98b5d48ab919")
+    blob = encrypt_bytes(b"drill payload", "correct-horse")
+    assert blob.startswith(b"RSTOR3\n")
+    assert decrypt_bytes(blob, "correct-horse") == b"drill payload"
+    for offset in (8 + 16, -1):
+        tampered = bytearray(blob)
+        tampered[offset] ^= 0x01
+        with pytest.raises(Exception):
+            decrypt_bytes(bytes(tampered), "correct-horse")
 
 
 def loosen(path) -> None:
@@ -444,11 +465,18 @@ def test_key_file_is_owner_only_and_the_guard_refuses_loose_permissions(tmp_path
     keys.write_key_file(path, DUMP_PASS)
     report = keys.permissions(path)
     assert report["owner_only"] is True
+    assert report.get("owner_sid")
+    assert report.get("aces")
+    owner_sid = report["owner_sid"]
+    assert all(not a["allow"] or a["sid"] == owner_sid for a in report["aces"])
     assert keys.read_key_file(path) == DUMP_PASS
     assert keys.fingerprint(DUMP_PASS).startswith("sha256:")
     assert DUMP_PASS not in report["detail"]
     loosen(path)
-    assert keys.permissions(path)["owner_only"] is False
+    loose = keys.permissions(path)
+    assert loose["owner_only"] is False
+    assert loose["unexpected"]
+    assert any(a["allow"] and a["sid"] != loose["owner_sid"] for a in loose["aces"])
     with pytest.raises(UsageError):
         keys.read_key_file(path)
     keys.discard(path)
@@ -516,6 +544,23 @@ def test_legacy_dump_container_is_still_readable():
     encryptor = Cipher(algorithms.AES(key), modes.CBC(iv)).encryptor()
     body = encryptor.update(padded) + encryptor.finalize()
     legacy = b"RSTOR1\n" + salt + iv + body
+    assert decrypt_bytes(legacy, "correct-horse") == b"drill payload"
+
+
+def test_restor2_container_is_still_readable():
+    """Version 2 (CBC + HMAC-SHA256) stays readable after the RSTOR3 switch."""
+    from cryptography.hazmat.primitives import padding
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    import hmac as _hmac
+    salt = b"s" * 16
+    iv = b"i" * 16
+    enc_key, mac_key = crypto._split_keys("correct-horse", salt)
+    padder = padding.PKCS7(128).padder()
+    padded = padder.update(b"drill payload") + padder.finalize()
+    encryptor = Cipher(algorithms.AES(enc_key), modes.CBC(iv)).encryptor()
+    body = encryptor.update(padded) + encryptor.finalize()
+    tag = _hmac.new(mac_key, salt + iv + body, "sha256").digest()
+    legacy = b"RSTOR2\n" + salt + iv + body + tag
     assert decrypt_bytes(legacy, "correct-horse") == b"drill payload"
 
 

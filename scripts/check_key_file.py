@@ -86,6 +86,12 @@ def main(argv=None) -> int:
     print("KEY_MODE: " + str(report["mode"]))
     print("KEY_ACL_PRINCIPALS: " + (", ".join(report["principals"]) or "-"))
     print("KEY_ACL_DETAIL: " + report["detail"])
+    print("KEY_ACL_OWNER_SID: " + str(report.get("owner_sid") or "-"))
+    for ace in report.get("aces", []):
+        print("KEY_ACL_ACE: " + str(ace["sid"]) + " "
+              + ("allow" if ace["allow"] else "deny") + " "
+              + ace["rights"] + " inherited=" + str(int(ace["inherited"])))
+    print("KEY_NON_OWNER_ALLOW: " + str(len(report["unexpected"])))
     print("KEY_OWNER_ONLY: " + ("1" if report["owner_only"] else "0"))
     for line in raw_acl(path):
         print("KEY_ACL_RAW: " + line)
@@ -97,6 +103,10 @@ def main(argv=None) -> int:
     loosen(path)
     loose = keys.permissions(path)
     print("KEY_LOOSENED_OWNER_ONLY: " + ("1" if loose["owner_only"] else "0"))
+    print("KEY_LOOSENED_NON_OWNER_ALLOW: " + str(len(loose["unexpected"])))
+    for ace in loose.get("aces", []):
+        if ace["allow"] and ace["sid"] != loose.get("owner_sid"):
+            print("KEY_LOOSENED_ALLOW_ACE: " + str(ace["sid"]) + " " + ace["rights"])
     refused = False
     error = ""
     try:

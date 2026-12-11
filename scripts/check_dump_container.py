@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prove that the RSTOR2 envelope leaves a pg_dump archive untouched.
+"""Prove that the RSTOR3 envelope leaves a pg_dump archive untouched.
 
 The safety question this script answers is a narrow one: when a logical dump
 is stored as a pg_dump custom-format archive (-Fc), does the drill restore
@@ -45,10 +45,10 @@ def sha256(data: bytes) -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="check_dump_container.py",
-        description="verify that the RSTOR2 envelope round-trips a pg_dump -Fc archive",
+        description="verify that the RSTOR3 envelope round-trips a pg_dump -Fc archive",
     )
     parser.add_argument("--dump", required=True,
-                        help="bucket object (RSTOR2 envelope) or a plaintext pg_dump -Fc archive")
+                        help="bucket object (RSTOR3 envelope) or a plaintext pg_dump -Fc archive")
     parser.add_argument("--list-log", default=None,
                         help="write the raw pg_restore --list output to this path")
     parser.add_argument("--key-file", default=None,

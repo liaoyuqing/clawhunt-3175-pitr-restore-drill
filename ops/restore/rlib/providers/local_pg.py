@@ -109,11 +109,15 @@ class LocalPgProvider(Provider):
         return str(self._read_meta(name).get("mode") or "database")
 
     # -- provider contract ------------------------------------------------
+    def _native_mode(self) -> bool:
+        """Native WAL replay is on only when an archive directory is configured."""
+        return bool((self.settings.pg.get("archive_dir") or "").strip())
+
     def manifest_kind(self) -> str:
-        return "pg_basebackup"
+        return "pg_basebackup" if self._native_mode() else "logical"
 
     def supports_wal_recovery(self) -> bool:
-        return True
+        return self._native_mode()
 
     def exists(self, name: str) -> bool:
         """True when the instance owns a registry entry (no server round trip)."""
@@ -214,6 +218,10 @@ class LocalPgProvider(Provider):
         the drill target is a real second PostgreSQL cluster: new data
         directory, new port, recovery_target_time, promote.
         """
+        if manifest.kind != "pg_basebackup":
+            # No archive configured: this is the logical postgres backend, not
+            # a WAL recovery. The shared replay path rebuilds the instance.
+            return super()._provision(name, target, manifest)
         if not manifest.data_dir:
             raise BackendError("base backup manifest has no data_dir")
         archive = self._archive_dir()

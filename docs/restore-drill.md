@@ -174,8 +174,8 @@ python scripts/capture_whitelist.py --whitelist docs/evidence/whitelist.json
 
 ## 11. 逻辑 dump 容器与口令文件
 
-桶里的 `pg-dump-<日期>.dump.enc` 是一个 RSTOR2 信封：`RSTOR2\n` + salt(16) + iv(16) +
-AES-256-CBC 密文 + HMAC-SHA256 tag(32)，密钥由 PBKDF2-SHA256（200000 轮）从口令派生。
+桶里的 `pg-dump-<日期>.dump.enc` 是一个 RSTOR3 信封：`RSTOR3\n` + salt(16) + nonce(12) +
+AES-256-GCM 密文与 tag(16)，密钥由 PBKDF2-SHA256（200000 轮）从口令派生；旧 RSTOR2/RSTOR1 仍可解。
 **信封只包一层，不改内层字节**：
 
 - `postgres` 后端的内层是标准 `pg_dump --format=custom`（-Fc）归档，明文以 `PGDMP` 开头，
@@ -205,4 +205,4 @@ python scripts/check_key_file.py    # 建合规 key → 回读 ACL → 读通 �
 所以「产归档」这一步只能跑在 `pg_dump` 版本的服务器上；演练脚本本身与服务器版本无关。
 `scripts/run_evidence.py` 用 `RESTORE_FC_PG_PORT`（以及可选的 `RESTORE_FC_PG_HOST/USER/
 PASSWORD/ADMIN_DB/DB_PREFIX`）指向这台归档机，跑 30~36 步：建源数据 → 拍快照 →
-`pg_dump -Fc` 封进 RSTOR2 → 解封 + `pg_restore --list` → 恢复进新库 → 一致性校验 → 删除。
+`pg_dump -Fc` 封进 RSTOR3 → 解封 + `pg_restore --list` → 恢复进新库 → 一致性校验 → 删除。

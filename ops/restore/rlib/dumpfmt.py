@@ -1,6 +1,6 @@
 """Tell a pg_dump custom-format archive from the other logical dumps.
 
-The RSTOR2 envelope wraps the payload but never rewrites it: the bytes that
+The RSTOR3 envelope wraps the payload but never rewrites it: the bytes that
 come out of decrypt_bytes are the bytes the backup job produced. For the
 custom branch that payload is a genuine pg_dump -Fc archive, and the drill
 records the evidence for that claim instead of asking the reader to trust a
