@@ -100,7 +100,7 @@ RESTORE_DUMP_KEY=...                   # dump 口令，或改用 --key-file / --
 pip install -r requirements.txt
 python examples/quickstart.py           # 零前置最小样例（约 0.1 秒）
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志
-python -m pytest tests -ra              # 22 个用例，其中 1 个需 RESTORE_PG_* 才跑 PostgreSQL 端到端
+python -m pytest tests -ra              # 23 个用例，其中 1 个需 RESTORE_PG_* 才跑 PostgreSQL 端到端
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →

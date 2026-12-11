@@ -65,10 +65,21 @@ def seed(adapter, specs) -> int:
 
 
 def copy_instance(src_db: Path, dst_db: Path) -> None:
-    """SQLite backup API: the restored instance is a real, independent file."""
+    """SQLite backup API: the restored instance is a real, independent file.
+
+    Both connections are closed explicitly: `with sqlite3.connect(...)` only
+    ends the transaction, it does not close the handle, and a still open
+    Windows file handle keeps instance.db locked -- the cleanup below would
+    then fail with PermissionError [WinError 32].
+    """
     dst_db.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(str(src_db)) as src, sqlite3.connect(str(dst_db)) as dst:
+    src = sqlite3.connect(str(src_db))
+    dst = sqlite3.connect(str(dst_db))
+    try:
         src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
 
 
 def run_verify(snapshot_path: Path, state_dir: Path) -> tuple:

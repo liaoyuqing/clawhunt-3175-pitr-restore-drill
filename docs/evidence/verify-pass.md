@@ -1,10 +1,10 @@
 # Restore consistency report
 
 - verdict: **PASS**
-- generated_at: 2026-12-11T10:09:33Z
-- target_instance: drill-100931 (sqlite)
-- snapshot_id: fbb25522ecc34fc4
-- snapshot_captured_at: 2026-12-11T10:09:32Z
+- generated_at: 2026-12-11T10:44:49Z
+- target_instance: drill-104447 (sqlite)
+- snapshot_id: 83f3ae16c2bd4cb6
+- snapshot_captured_at: 2026-12-11T10:44:48Z
 - snapshot_source: source
 - tables_checked: 8 (passed 8, failed 0)
 
@@ -12,11 +12,11 @@
 | --- | --- | --- | --- | --- |
 | orgs | 6 / 6 | 2026-11-09T06:00:00Z / 2026-11-09T06:00:00Z | sha256:756912fba8c... / sha256:756912fba8c... | **PASS** |
 | sites | 8 / 8 | 2026-11-19T08:00:00Z / 2026-11-19T08:00:00Z | sha256:64df017ddc6... / sha256:64df017ddc6... | **PASS** |
-| members | 52 / 52 | 2026-12-11T09:30:13Z / 2026-12-11T09:30:13Z | sha256:9ba81035985... / sha256:9ba81035985... | **PASS** |
-| resources | 25 / 25 | 2026-12-11T09:15:19Z / 2026-12-11T09:15:19Z | sha256:99ada1aae14... / sha256:99ada1aae14... | **PASS** |
-| deals | 30 / 30 | 2026-12-11T07:35:01Z / 2026-12-11T07:35:01Z | sha256:8c3f118d1cf... / sha256:8c3f118d1cf... | **PASS** |
+| members | 52 / 52 | 2026-12-11T10:05:10Z / 2026-12-11T10:05:10Z | sha256:656d340ffdb... / sha256:656d340ffdb... | **PASS** |
+| resources | 25 / 25 | 2026-12-11T09:50:05Z / 2026-12-11T09:50:05Z | sha256:9ac67450888... / sha256:9ac67450888... | **PASS** |
+| deals | 30 / 30 | 2026-12-11T08:08:33Z / 2026-12-11T08:08:33Z | sha256:f40c2a69e34... / sha256:f40c2a69e34... | **PASS** |
 | knowledge_docs | 20 / 20 | 2026-12-04T10:00:00Z / 2026-12-04T10:00:00Z | sha256:15a712846de... / sha256:15a712846de... | **PASS** |
-| audit_events | 1227 / 1227 | 2026-12-11T06:07:31Z / 2026-12-11T06:07:31Z | sha256:fdd6f6a9a2c... / sha256:fdd6f6a9a2c... | **PASS** |
+| audit_events | 1227 / 1227 | 2026-12-11T06:39:59Z / 2026-12-11T06:39:59Z | sha256:2a457bd0a0a... / sha256:2a457bd0a0a... | **PASS** |
 | ai_tools | 8 / 8 | 2026-12-06T08:00:00Z / 2026-12-06T08:00:00Z | sha256:259ff353870... / sha256:259ff353870... | **PASS** |
 
 Failed tables: none

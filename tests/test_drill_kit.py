@@ -11,6 +11,7 @@ import contextlib
 import io
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -466,6 +467,38 @@ def test_quickstart_self_contained_sample():
         "QUICKSTART source_rows=8 snapshot_ok=1 verdict_pass=PASS"
         " verdict_fail=FAIL failed_table=audit_events cleanup=1")
     assert lines[1] == "QUICKSTART_EXIT=0"
+
+
+def _load_quickstart_module():
+    """Import examples/quickstart.py as a module so its helpers can be tested."""
+    import importlib.util
+    path = ROOT / "examples" / "quickstart.py"
+    spec = importlib.util.spec_from_file_location("drill_quickstart", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_quickstart_copy_releases_the_file_lock(tmp_path):
+    """copy_instance must close its handles.
+
+    sqlite3.connect() used as a context manager only ends the transaction; the
+    handle stays open, so on Windows instance.db stays locked and the cleanup
+    of the temporary directory fails with PermissionError [WinError 32].
+    """
+    module = _load_quickstart_module()
+    src_db = tmp_path / "source.db"
+    dst_db = tmp_path / "restored.db"
+    conn = sqlite3.connect(str(src_db))
+    conn.execute("CREATE TABLE t(a)")
+    conn.commit()
+    conn.close()
+
+    module.copy_instance(src_db, dst_db)
+
+    assert dst_db.exists()
+    src_db.unlink()  # PermissionError while a handle is still open
+    dst_db.unlink()
 
 
 def test_cloud_stub_needs_the_simulated_flag(tmp_path):
