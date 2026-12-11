@@ -64,8 +64,29 @@ SQLite 后端没有 WAL，仍用「基础备份 + 变更日志回放」物化实
 - **判据**：终点 − 起点 ≤ 2 小时。超时视为演练不通过，需写复盘。
 - 参考量级：本次 test 环境 8 张表 / 1227 行审计日志，恢复 0.927 秒、
   校验 0.175 秒，全流程（含人工确认）约 3 分钟。PostgreSQL 16 原生 PITR 实测：
-  恢复脚本内 9.047 秒（复制 6.031 + 启动 2.141 + promote 0.875），进程端到端 12.369 秒，
-  校验 2.123 秒；详见 `docs/evidence/drill-record.md` 的主表。
+  复制 6.031 秒 + 启动 2.141 秒 + 回放 3.016 秒 + promote 0.875 秒 + 进程开销约
+  0.306 秒 = 12.369 秒，另有一致性校验 2.123 秒；详见 `docs/evidence/drill-record.md`。
+
+### 4.1 演练实测与生产 RTO 的关系
+
+12.369 秒是**同机、同 PostgreSQL 版本、备份已在本地**时的恢复动作实测，**不含**审批、
+备份库取回、目标实例/网络准备、DNS/连接切换和业务验收，也不是生产 SLA。生产 RTO
+按下列分项预算计时，从“发起恢复”到“业务验收通过”：
+
+| 生产 RTO 分项 | 预算 |
+| --- | --- |
+| 审批与变更窗口确认 | 15 分钟 |
+| 备份从备份库取回/校验 | 20 分钟 |
+| 目标实例与网络准备 | 30 分钟 |
+| 恢复回放（含启动/promote） | 10 分钟 |
+| 一致性校验 | 20 分钟 |
+| DNS/连接切换 | 10 分钟 |
+| 业务验收 | 15 分钟 |
+| 余量 | 40 分钟 |
+| **合计** | **120 分钟（2 小时）** |
+
+演练实测只验证恢复动作本身，不能拿 12.369 秒与生产 RTO 直接比较；按生产口径演练时，
+必须按这张预算表计时并逐项记录实际值。
 
 ## 5. 一致性校验怎么判
 
@@ -174,8 +195,25 @@ python scripts/capture_whitelist.py --whitelist docs/evidence/whitelist.json
 
 ## 11. 逻辑 dump 容器与口令文件
 
-桶里的 `pg-dump-<日期>.dump.enc` 是一个 RSTOR3 信封：`RSTOR3\n` + salt(16) + nonce(12) +
-AES-256-GCM 密文与 tag(16)，密钥由 PBKDF2-SHA256（200000 轮）从口令派生；旧 RSTOR2/RSTOR1 仍可解。
+桶里的 `pg-dump-<日期>.dump.enc` 默认是 **RSTOR4** 信封：`RSTOR4\n` + key_id_len(1) +
+key_id(n) + wrapped_len(4) + wrapped_dek(m) + nonce(12) + AES-256-GCM 密文与 tag(16)。
+数据用随机 32 字节 DEK 加密，DEK 再由 KEK 包裹；key_id 与 wrapped_dek 都在头部，
+头部同时作为 AEAD associated data，改 key_id、wrapped_dek 或 nonce 都会失败关闭。
+
+- **本地 KEK（仅演练/单机）**：`RESTORE_KEK_FILE` 指向 owner-only 的 base64 32 字节 KEK，
+  默认 `var/drill/kek.key`；首次加密自动创建并通过 `keys.write_key_file` 收紧 ACL。
+- **生产 KEK（KMS/HSM）**：设 `RESTORE_KMS_KEY_ID` 和 `RESTORE_KMS_WRAP_CMD`/
+  `RESTORE_KMS_UNWRAP_CMD`，命令从 stdin 读一个 base64、向 stdout 写一个 base64，
+  可接 `aws kms encrypt/decrypt`、Vault Transit 或 HSM 包装命令。
+- 本机离线演示用 `scripts/mock_kms.py`（另一个本地 KEK 文件模拟 KMS）：
+
+  ```bash
+  export RESTORE_KMS_KEY_ID=mock-kms
+  export RESTORE_KMS_WRAP_CMD='python scripts/mock_kms.py wrap --key-file var/drill/kms.key'
+  export RESTORE_KMS_UNWRAP_CMD='python scripts/mock_kms.py unwrap --key-file var/drill/kms.key'
+  ```
+
+旧 `RSTOR3`（口令 + PBKDF2）与 `RSTOR2`/`RSTOR1` 仍可解，兼容旧桶对象。
 **信封只包一层，不改内层字节**：
 
 - `postgres` 后端的内层是标准 `pg_dump --format=custom`（-Fc）归档，明文以 `PGDMP` 开头，
@@ -183,6 +221,11 @@ AES-256-GCM 密文与 tag(16)，密钥由 PBKDF2-SHA256（200000 轮）从口令
 - 恢复时 `logical_restore.py` 解密后把字节**原样**写到临时文件交给 `pg_restore`，
   不重新编码、不转成 SQL，临时文件用完即删；
 - `sqlite` 后端的内层是数据库文件本身，`sql` 后端的内层是 `INSERT` 语句，同一套信封。
+
+威胁模型：本地 KEK 文件只防**其他本机用户**读取，不能防同一用户被入侵、管理员权限
+或备份/调试绕过；已解密的明文和运行中进程内存不在信封防护范围。生产环境必须把 KEK
+放 KMS/HSM（`RESTORE_KMS_*`），再加平台 ACL 与审计；`var/drill/kek.key` 只用于演练/单机，
+不得作为生产密钥方案。
 
 自检容器（会打印 SEALED_* / DECRYPTED_* 与 `ROUNDTRIP_BYTES_EQUAL: 1`，再把解密产物
 交给 `pg_restore --list`，原始输出落到 `docs/evidence/pg-restore-list.log`）：
@@ -205,4 +248,4 @@ python scripts/check_key_file.py    # 建合规 key → 回读 ACL → 读通 �
 所以「产归档」这一步只能跑在 `pg_dump` 版本的服务器上；演练脚本本身与服务器版本无关。
 `scripts/run_evidence.py` 用 `RESTORE_FC_PG_PORT`（以及可选的 `RESTORE_FC_PG_HOST/USER/
 PASSWORD/ADMIN_DB/DB_PREFIX`）指向这台归档机，跑 30~36 步：建源数据 → 拍快照 →
-`pg_dump -Fc` 封进 RSTOR3 → 解封 + `pg_restore --list` → 恢复进新库 → 一致性校验 → 删除。
+`pg_dump -Fc` 封进 RSTOR4 → 解封 + `pg_restore --list` → 恢复进新库 → 一致性校验 → 删除。

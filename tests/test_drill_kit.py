@@ -44,6 +44,25 @@ DUMP_PASS = "unit-test-passphrase"
 BASTION = "10.20.30.0/24"
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _isolated_local_kek(tmp_path_factory):
+    """Keep the RSTOR4 local KEK out of the repository's var/ directory."""
+    old = os.environ.get("RESTORE_KEK_FILE")
+    old_wrap = os.environ.get("RESTORE_KMS_WRAP_CMD")
+    old_unwrap = os.environ.get("RESTORE_KMS_UNWRAP_CMD")
+    os.environ["RESTORE_KEK_FILE"] = str(tmp_path_factory.mktemp("kek") / "kek.key")
+    os.environ.pop("RESTORE_KMS_WRAP_CMD", None)
+    os.environ.pop("RESTORE_KMS_UNWRAP_CMD", None)
+    yield
+    for name, value in (("RESTORE_KEK_FILE", old),
+                        ("RESTORE_KMS_WRAP_CMD", old_wrap),
+                        ("RESTORE_KMS_UNWRAP_CMD", old_unwrap)):
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+
+
 def quiet(fn, *args, **kwargs):
     """Call a CLI entry point without letting its report pollute pytest."""
     buffer = io.StringIO()
@@ -426,8 +445,11 @@ def test_sealed_object_is_recognised_and_round_trips_byte_for_byte():
     sealed = encrypt_bytes(archive, DUMP_PASS)
     assert crypto.is_sealed(sealed)
     assert not crypto.is_sealed(archive)
-    assert sealed.startswith(b"RSTOR3\n")
-    assert len(sealed) == 7 + 16 + 12 + len(archive) + 16
+    assert sealed.startswith(b"RSTOR4\n")
+    info = crypto.describe_envelope(sealed)
+    assert info["key_id"].startswith("local:")
+    assert info["wrapped_dek_bytes"] >= 62
+    assert info["ciphertext_bytes"] == len(archive) + 16
     assert decrypt_bytes(sealed, DUMP_PASS) == archive
 
 
@@ -440,7 +462,7 @@ def test_restor3_aes_gcm_known_vector_and_nonce_tag_tamper():
     out = AESGCM(key).encrypt(nonce, plain, None)
     assert out.hex() == ("cea7403d4d606b6e074ec5d3baf39d18"
                          "d0d1c8a799996bf0265b98b5d48ab919")
-    blob = encrypt_bytes(b"drill payload", "correct-horse")
+    blob = encrypt_bytes(b"drill payload", "correct-horse", envelope="RSTOR3")
     assert blob.startswith(b"RSTOR3\n")
     assert decrypt_bytes(blob, "correct-horse") == b"drill payload"
     for offset in (8 + 16, -1):
@@ -504,7 +526,7 @@ def test_logical_restore_refuses_a_mislabelled_custom_object(drill):
 
 def test_wrong_passphrase_cannot_decrypt():
     """A wrong passphrase and a tampered byte must both be refused."""
-    blob = encrypt_bytes(b"drill payload", "correct-horse")
+    blob = encrypt_bytes(b"drill payload", "correct-horse", envelope="RSTOR3")
     assert decrypt_bytes(blob, "correct-horse") == b"drill payload"
     with pytest.raises(Exception):
         decrypt_bytes(blob, "wrong-horse")
@@ -520,16 +542,70 @@ def test_tampered_dump_is_always_rejected():
     Without an authentication tag a flipped ciphertext byte survives the
     padding check roughly one time in 256, so the old assertion was flaky.
     """
-    blob = encrypt_bytes(b"drill payload", "correct-horse")
+    blob = encrypt_bytes(b"drill payload")
     rejected = 0
     for index in range(64):
         tampered = bytearray(blob)
         tampered[-1] ^= (index + 1) & 0xFF
         try:
-            decrypt_bytes(bytes(tampered), "correct-horse")
+            decrypt_bytes(bytes(tampered))
         except Exception:
             rejected += 1
     assert rejected == 64
+
+
+def test_rstor4_header_round_trips_and_wrapped_dek_tamper_fails(tmp_path, monkeypatch):
+    """RSTOR4 binds the header as AAD; a flipped wrapped-DEK byte must fail."""
+    monkeypatch.setenv("RESTORE_KEK_FILE", str(tmp_path / "kek.key"))
+    monkeypatch.delenv("RESTORE_KMS_WRAP_CMD", raising=False)
+    monkeypatch.delenv("RESTORE_KMS_UNWRAP_CMD", raising=False)
+    blob = encrypt_bytes(b"RSTOR4 payload")
+    info = crypto.describe_envelope(blob)
+    assert info["magic"] == "RSTOR4"
+    assert info["key_id"].startswith("local:")
+    assert info["wrapped_dek_bytes"] == 2 + 12 + 32 + 16
+    assert decrypt_bytes(blob) == b"RSTOR4 payload"
+    offset = len(blob) - info["ciphertext_bytes"] - 12 - info["wrapped_dek_bytes"]
+    tampered = bytearray(blob)
+    tampered[offset] ^= 0x01
+    with pytest.raises(crypto.DecryptError):
+        decrypt_bytes(bytes(tampered))
+
+
+def test_rstor4_kms_envelope_roundtrip_and_tamper(tmp_path, monkeypatch):
+    """The operator's KMS command contract: base64 in, base64 out."""
+    kms_key = tmp_path / "kms.key"
+    script = ROOT / "scripts" / "mock_kms.py"
+    wrap = subprocess.list2cmdline([sys.executable, str(script), "wrap",
+                                    "--key-file", str(kms_key)])
+    unwrap = subprocess.list2cmdline([sys.executable, str(script), "unwrap",
+                                      "--key-file", str(kms_key)])
+    monkeypatch.setenv("RESTORE_KMS_KEY_ID", "mock-kms")
+    monkeypatch.setenv("RESTORE_KMS_WRAP_CMD", wrap)
+    monkeypatch.setenv("RESTORE_KMS_UNWRAP_CMD", unwrap)
+    blob = encrypt_bytes(b"KMS payload")
+    info = crypto.describe_envelope(blob)
+    assert info["key_id"] == "mock-kms"
+    assert decrypt_bytes(blob) == b"KMS payload"
+    offset = len(blob) - info["ciphertext_bytes"] - 12 - info["wrapped_dek_bytes"]
+    tampered = bytearray(blob)
+    tampered[offset] ^= 0x01
+    with pytest.raises(BackendError):
+        decrypt_bytes(bytes(tampered))
+
+
+def test_rstor4_requires_the_kms_unwrap_command(tmp_path, monkeypatch):
+    """A KMS-wrapped container must not silently fall back to a local KEK."""
+    kms_key = tmp_path / "kms.key"
+    script = ROOT / "scripts" / "mock_kms.py"
+    wrap = subprocess.list2cmdline([sys.executable, str(script), "wrap",
+                                    "--key-file", str(kms_key)])
+    monkeypatch.setenv("RESTORE_KMS_KEY_ID", "mock-kms")
+    monkeypatch.setenv("RESTORE_KMS_WRAP_CMD", wrap)
+    blob = encrypt_bytes(b"KMS payload")
+    monkeypatch.delenv("RESTORE_KMS_UNWRAP_CMD", raising=False)
+    with pytest.raises(BackendError, match="RESTORE_KMS_UNWRAP_CMD"):
+        decrypt_bytes(blob)
 
 
 def test_legacy_dump_container_is_still_readable():

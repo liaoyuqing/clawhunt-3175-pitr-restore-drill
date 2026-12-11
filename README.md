@@ -51,7 +51,7 @@ docs/
 examples/quickstart.py  # 零前置最小样例（临时目录自建库，独立入口）
 scripts/run_evidence.py # 一键复跑整场演练并重建证据
 scripts/capture_whitelist.py    # headless 浏览器把真实白名单与真实校验输出拍成 PNG
-scripts/check_dump_container.py # 解封 RSTOR3 信封，确认内层是 pg_dump -Fc 并跑 pg_restore --list
+scripts/check_dump_container.py # 解封 RSTOR4 信封，确认内层是 pg_dump -Fc 并跑 pg_restore --list
 scripts/check_key_file.py       # 验证口令文件仅属主可读、放宽权限后会被拒绝
 tests/                  # pytest 用例
 ```
@@ -128,8 +128,7 @@ RESTORE_DUMP_KEY=...                   # dump 口令，或改用 --key-file / --
 
 ## 逻辑 dump 容器与口令
 
-桶里的 `pg-dump-<日期>.dump.enc` 是 RSTOR3 信封（`RSTOR3\n` + salt(16) + nonce(12)
-+ AES-256-GCM 密文与 tag(16)，PBKDF2-SHA256 200000 轮派生密钥；旧 RSTOR2/RSTOR1 仍可解）。**信封只包一层，不改内层字节**：
+桶里的 `pg-dump-<日期>.dump.enc` 默认是 RSTOR4 信封（随机 DEK + AES-256-GCM，DEK 由本地 KEK 或 KMS 命令包裹；头部含 key_id/wrapped_dek 并作为 AEAD 关联数据）。旧 RSTOR3/RSTOR2/RSTOR1 仍可解。**信封只包一层，不改内层字节**：
 
 - `postgres` 后端的内层是标准 `pg_dump --format=custom`（-Fc）归档（明文以 `PGDMP` 开头），
   由 `make_demo_data.py --emit-dump --dump-format custom` 直接调 `pg_dump` 产出；
@@ -166,7 +165,7 @@ python examples/quickstart.py           # 零前置最小样例（脚本内约 0
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志与截图
 # 可选：额外在可达的 PostgreSQL 上复跑（设置 RESTORE_PG_*），并在本机归档机上产真 -Fc：
 # RESTORE_FC_PG_PORT=55433 python scripts/run_evidence.py
-python -m pytest tests -ra              # 36 个用例，其中 2 个需 RESTORE_PG_* / PG16 归档才跑
+python -m pytest tests -ra              # 39 个用例，其中 1 个需 RESTORE_PG_* / PG16 归档才跑
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →

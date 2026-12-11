@@ -137,6 +137,9 @@ def drill_sqlite(runner):
         "--out-dir", "docs/evidence/screenshots",
     ])
     runner.run("11-key-permissions.log", ["scripts/check_key_file.py"])
+    runner.run("12-envelope-kms.log", [
+        "scripts/check_envelope.py", "--work-dir", "var/drill/envelope",
+    ])
 
     runner.run("verify-pass.log", [
         "ops/restore/verify_restore.py",
@@ -198,6 +201,7 @@ def drill_postgres(runner):
     os.environ.setdefault("RESTORE_DUMP_KEY", keys.read_key_file(ROOT / key_file))
     runner.run("20-pg-make-demo-data.log", [
         "ops/restore/make_demo_data.py", "--env", "test", "--backend", "postgres",
+        "--reset",
         "--now", utc(now), "--state-dir", state, "--backup-dir", backups,
     ])
     runner.run("21-pg-snapshot-source.log", [
@@ -275,6 +279,7 @@ def drill_fc_rig(runner):
     day = utc(now)[:10]
     runner.run("30-fc-make-demo-data.log", [
         "ops/restore/make_demo_data.py", "--env", "test", "--backend", "postgres",
+        "--reset",
         "--now", utc(now), "--state-dir", state, "--backup-dir", backups,
         "--emit-dump", "--dump-format", "custom",
     ], env=env)
@@ -488,6 +493,7 @@ def write_ac_states(sqlite_run, pg_run, fc_run=None):
     whitelist_log = read_log("04-whitelist-check.log")
     shot_log = read_log("10-whitelist-screenshots.log")
     key_log = read_log("11-key-permissions.log")
+    envelope_log = read_log("12-envelope-kms.log")
     container_log = read_log("32-fc-dump-container.log")
     tests_log = read_log("tests.log")
     tests_lines = [line.strip() for line in tests_log.splitlines()
@@ -546,6 +552,12 @@ def write_ac_states(sqlite_run, pg_run, fc_run=None):
          "owner_only=" + str("KEY_OWNER_ONLY: 1" in key_log)
          + " refused_when_loose=" + str("KEY_GUARD_REFUSED: 1" in key_log),
          "docs/evidence/11-key-permissions.log"),
+        ("D2", "RSTOR4 信封加密", "local/KMS 往返成功，wrapped DEK 篡改被拒",
+         "result=" + str("RESULT: PASS" in envelope_log)
+         + " local_tamper_refused=" + str("LOCAL_WRAPPED_DEK_TAMPER_REFUSED: 1" in envelope_log)
+         + " kms_tamper_refused=" + str("KMS_WRAPPED_DEK_TAMPER_REFUSED: 1" in envelope_log)
+         + " missing_unwrap_refused=" + str("KMS_MISSING_UNWRAP_REFUSED: 1" in envelope_log),
+         "docs/evidence/12-envelope-kms.log"),
         ("ALL", "自动化测试", "全部通过",
          tests_line, "docs/evidence/tests.log"),
     ]

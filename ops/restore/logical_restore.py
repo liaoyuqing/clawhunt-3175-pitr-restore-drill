@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from rlib import cli, dumpfmt, keys, pgbin  # noqa: E402
 from rlib.config import BACKENDS, ENVS  # noqa: E402
+from rlib import crypto  # noqa: E402
 from rlib.crypto import decrypt_bytes  # noqa: E402
 from rlib.errors import BackendError, UsageError  # noqa: E402
 from rlib.providers import get_provider  # noqa: E402
@@ -157,8 +158,18 @@ def main(argv=None) -> int:
             print(line)
         return 0
 
-    passphrase = resolve_passphrase(args.key_file)
-    payload = decrypt_bytes(blob, passphrase)
+    # RSTOR4 carries its own random DEK and needs a KEK/KMS, not the dump
+    # passphrase. Only legacy RSTOR3/RSTOR2/RSTOR1/Salted__ objects use the
+    # key file, so a clean machine can restore an RSTOR4 dump without one.
+    if crypto.is_rstor4(blob):
+        payload = decrypt_bytes(blob)
+        key_source = "envelope:RSTOR4 (local KEK or KMS command)"
+        key_fingerprint = "not-applicable"
+    else:
+        passphrase = resolve_passphrase(args.key_file)
+        payload = decrypt_bytes(blob, passphrase)
+        key_source = keys.source_label(args.key_file)
+        key_fingerprint = keys.fingerprint(passphrase)
     detail = describe_payload(fmt, payload)
     provider = get_provider(settings, settings.backend)
     provider.create_empty(name, meta={
@@ -179,8 +190,8 @@ def main(argv=None) -> int:
         "plaintext_sha256": hashlib.sha256(payload).hexdigest(),
         "plaintext_detected_format": detail["detected"],
         "archive": detail if fmt == "custom" else None,
-        "key_source": keys.source_label(args.key_file),
-        "key_fingerprint": keys.fingerprint(passphrase),
+        "key_source": key_source,
+        "key_fingerprint": key_fingerprint,
         "duration_seconds": round((datetime.now(timezone.utc) - started).total_seconds(), 3),
         "whitelist": {"allowed_cidrs": provider.settings.bastion_cidrs,
                       "policy": "bastion-only"},
@@ -200,8 +211,7 @@ def main(argv=None) -> int:
     if fmt == "custom":
         print("DUMP_ARCHIVE: " + dumpfmt.summary_line(payload))
         print("PG_RESTORE: " + pgbin.version(pgbin.find_tool("pg_restore")))
-    print("KEY_SOURCE: " + keys.source_label(args.key_file)
-          + " (owner-only, " + keys.fingerprint(passphrase) + ")")
+        print("KEY_SOURCE: " + key_source + " (" + key_fingerprint + ")")
     print("WHITELIST_CIDRS: " + ", ".join(provider.settings.bastion_cidrs))
     print("DSN_MASKED: " + provider.dsn_masked(name))
     if args.json_path:

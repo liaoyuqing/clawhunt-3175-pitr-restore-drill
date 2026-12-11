@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prove that the RSTOR3 envelope leaves a pg_dump archive untouched.
+"""Prove that the RSTOR4/RSTOR3 envelope leaves a pg_dump archive untouched.
 
 The safety question this script answers is a narrow one: when a logical dump
 is stored as a pg_dump custom-format archive (-Fc), does the drill restore
@@ -52,7 +52,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--list-log", default=None,
                         help="write the raw pg_restore --list output to this path")
     parser.add_argument("--key-file", default=None,
-                        help="passphrase file (default RESTORE_DUMP_KEY)")
+        help="passphrase file for legacy RSTOR3 (default RESTORE_DUMP_KEY)")
+    parser.add_argument("--envelope", default="RSTOR4", choices=["RSTOR4", "RSTOR3"],
+                        help="envelope to seal the verification copy with")
     parser.add_argument("--work-dir", default="var/drill",
                         help="scratch directory for the sealed copy")
     parser.add_argument("--pg-bin", default=None,
@@ -65,7 +67,8 @@ def load_passphrase(key_file):
         return keys.read_key_file(key_file)
     value = os.environ.get("RESTORE_DUMP_KEY", "").strip()
     if not value:
-        raise BackendError("no dump passphrase: pass --key-file or set RESTORE_DUMP_KEY")
+        # RSTOR4 does not use the dump passphrase; only a legacy object does.
+        return ""
     return value
 
 
@@ -83,7 +86,12 @@ def main(argv=None) -> int:
         print("OBJECT_FILE: " + args.dump)
         print("OBJECT_BYTES: " + str(len(stored)))
         print("OBJECT_SHA256: " + sha256(stored))
-        print("OBJECT_MAGIC: " + stored[:6].decode("ascii").strip())
+        print("OBJECT_MAGIC: " + stored[:7].decode("ascii").strip())
+        if crypto.is_rstor4(stored):
+            env_info = crypto.describe_envelope(stored)
+            print("OBJECT_KEY_ID: " + env_info["key_id"])
+            print("OBJECT_WRAPPED_DEK_BYTES: " + str(env_info["wrapped_dek_bytes"]))
+            print("OBJECT_HEADER_BYTES: " + str(env_info["header_bytes"]))
         plaintext = inner
     else:
         plaintext = stored
@@ -101,7 +109,7 @@ def main(argv=None) -> int:
     print("KEY_SOURCE: " + keys.source_label(args.key_file)
           + " (" + keys.fingerprint(passphrase) + ")")
 
-    sealed = crypto.encrypt_bytes(plaintext, passphrase)
+    sealed = crypto.encrypt_bytes(plaintext, passphrase, envelope=args.envelope)
     work = Path(args.work_dir)
     work.mkdir(parents=True, exist_ok=True)
     sealed_path = work / "dump-container.check.enc"
@@ -110,9 +118,14 @@ def main(argv=None) -> int:
     sealed_path.write_bytes(sealed)
     keys.restrict(sealed_path)
     print("SEALED_FILE: " + str(sealed_path))
-    print("SEALED_MAGIC: " + sealed[:6].decode("ascii").strip())
+    print("SEALED_MAGIC: " + sealed[:7].decode("ascii").strip())
     print("SEALED_BYTES: " + str(len(sealed)))
     print("SEALED_SHA256: " + sha256(sealed))
+    if crypto.is_rstor4(sealed):
+        env_info = crypto.describe_envelope(sealed)
+        print("SEALED_KEY_ID: " + env_info["key_id"])
+        print("SEALED_WRAPPED_DEK_BYTES: " + str(env_info["wrapped_dek_bytes"]))
+        print("SEALED_HEADER_BYTES: " + str(env_info["header_bytes"]))
 
     opened = crypto.decrypt_bytes(sealed, passphrase)
     print("DECRYPTED_BYTES: " + str(len(opened)))

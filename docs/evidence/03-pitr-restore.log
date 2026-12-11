@@ -1,14 +1,14 @@
-$ python ops/restore/pitr_restore.py --env test --target-time 2026-12-12T02:34:55+08:00 --new-instance-name drill-183455 --json docs/evidence/pitr-summary.json --state-dir var/drill/state --backup-dir var/drill/backups
+$ python ops/restore/pitr_restore.py --env test --target-time 2026-12-12T03:20:44+08:00 --new-instance-name drill-192044 --json docs/evidence/pitr-summary.json --state-dir var/drill/state --backup-dir var/drill/backups
 
 PITR_RESTORE
-TARGET_TIME_UTC: 2026-12-11T18:34:55Z
-TARGET_TIME_BEIJING: 2026-12-12T02:34:55+08:00
+TARGET_TIME_UTC: 2026-12-11T19:20:44Z
+TARGET_TIME_BEIJING: 2026-12-12T03:20:44+08:00
 WHITELIST_CIDRS: 10.20.30.0/24
-DSN_MASKED: sqlite:///instances/drill-183455/instance.db
-DURATION_SECONDS: 1.102
-INSTANCE: drill-183455
+DSN_MASKED: sqlite:///instances/drill-192044/instance.db
+DURATION_SECONDS: 0.364
+INSTANCE: drill-192044
 STATUS: created
 JSON_SUMMARY: docs/evidence/pitr-summary.json
 
-ELAPSED_SECONDS=1.458
+ELAPSED_SECONDS=0.622
 EXIT=0

@@ -333,7 +333,7 @@ def pg_dump_custom(provider, source: str) -> bytes:
 
 
 def emit_dump(settings, provider, source: str, day: str, passphrase: str,
-              dump_format: str = "sql") -> dict:
+              dump_format: str = "sql", envelope: str = "RSTOR4") -> dict:
     bucket = settings.backup_dir / "bucket" / settings.env
     bucket.mkdir(parents=True, exist_ok=True)
     inner = "sqlite"
@@ -352,7 +352,7 @@ def emit_dump(settings, provider, source: str, day: str, passphrase: str,
             adapter.close()
         inner = "sql"
         target = bucket / ("pg-dump-" + day + ".sql.enc")
-    blob = encrypt_bytes(payload, passphrase)
+    blob = encrypt_bytes(payload, passphrase, envelope=envelope)
     target.write_bytes(blob)
     return {"object": str(target), "plaintext_bytes": len(payload),
             "object_bytes": len(blob), "inner_format": inner,
@@ -372,8 +372,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dump-key", default=None,
                         help="passphrase for the emitted dump (default RESTORE_DUMP_KEY)")
     parser.add_argument("--dump-format", default="sql", choices=["sql", "custom"],
-                        help="inner payload of the emitted object: plain INSERT "
-                             "SQL, or a real pg_dump -Fc archive (postgres only)")
+                         help="inner payload of the emitted object: plain INSERT "
+                              "SQL, or a real pg_dump -Fc archive (postgres only)")
+    parser.add_argument("--envelope", default="RSTOR4", choices=["RSTOR4", "RSTOR3"],
+                        help="outer envelope (default RSTOR4; RSTOR3 keeps the "
+                             "passphrase-based legacy format)")
     cli.add_settings_args(parser, backend_choices=BACKENDS, env_choices=ENVS)
     return parser
 
@@ -401,10 +404,10 @@ def main(argv=None) -> int:
 
     if args.emit_dump:
         passphrase = args.dump_key or __import__("os").environ.get("RESTORE_DUMP_KEY", "")
-        if not passphrase:
+        if args.envelope == "RSTOR3" and not passphrase:
             raise UsageError("--emit-dump needs --dump-key or RESTORE_DUMP_KEY")
         info = emit_dump(settings, provider, "source", now.strftime("%Y-%m-%d"),
-                         passphrase, args.dump_format)
+                         passphrase, args.dump_format, args.envelope)
         print("DUMP_OBJECT: " + info["object"])
         print("DUMP_INNER_FORMAT: " + info["inner_format"])
         print("DUMP_PLAINTEXT_BYTES: " + str(info["plaintext_bytes"]))

@@ -1,7 +1,7 @@
-$ python ops/restore/delete_instance.py --instance fc-logical-183538 --backend postgres --state-dir var/drill/fc-state --backup-dir var/drill/fc-backups
+$ python ops/restore/delete_instance.py --instance fc-logical-192109 --backend postgres --state-dir var/drill/fc-state --backup-dir var/drill/fc-backups
 
-DELETE_INSTANCE instance=fc-logical-183538 backend=postgres existed=true status=deleted
-COMMAND: bash ops/restore/delete_instance.sh --backend postgres --env test --instance fc-logical-183538    # DROP DATABASE IF EXISTS "archive_rig_test_fc_logical_183538" WITH (FORCE)
+DELETE_INSTANCE instance=fc-logical-192109 backend=postgres existed=true status=deleted
+COMMAND: bash ops/restore/delete_instance.sh --backend postgres --env test --instance fc-logical-192109    # DROP DATABASE IF EXISTS "archive_rig_test_fc_logical_192109" WITH (FORCE)
 
-ELAPSED_SECONDS=6.182
+ELAPSED_SECONDS=2.06
 EXIT=0
