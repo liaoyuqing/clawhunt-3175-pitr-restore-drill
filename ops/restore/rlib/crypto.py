@@ -47,6 +47,11 @@ class DecryptError(BackendError):
     code = "decrypt_failed"
 
 
+def is_sealed(blob: bytes) -> bool:
+    """True when the bytes are an RSTOR2/RSTOR1 envelope, not a raw payload."""
+    return blob.startswith(MAGIC) or blob.startswith(LEGACY_MAGIC)
+
+
 def _cryptography():
     try:
         from cryptography.hazmat.primitives import hashes, padding  # noqa: F401

@@ -1,9 +1,9 @@
 $ python -m pytest tests -ra
 
-.....................s.....                                              [100%]
+.........................s.....                                          [100%]
 =========================== short test summary info ===========================
-SKIPPED [1] tests\test_drill_kit.py:459: RESTORE_PG_HOST is not set
-26 passed, 1 skipped in 22.70s
+SKIPPED [1] tests\test_drill_kit.py:533: RESTORE_PG_HOST is not set
+30 passed, 1 skipped in 43.86s
 
-ELAPSED_SECONDS=25.119
+ELAPSED_SECONDS=46.073
 EXIT=0

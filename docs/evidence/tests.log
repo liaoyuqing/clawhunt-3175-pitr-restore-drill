@@ -1,7 +1,7 @@
 $ python -m pytest tests -ra
 
-...........................                                              [100%]
-27 passed in 28.69s
+...............................                                          [100%]
+31 passed in 63.85s (0:01:03)
 
-ELAPSED_SECONDS=29.33
+ELAPSED_SECONDS=65.933
 EXIT=0

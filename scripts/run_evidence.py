@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -23,6 +24,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "ops" / "restore"))
+from rlib import fsutil, keys  # noqa: E402
+
 EVID = ROOT / "docs" / "evidence"
 WORK = ROOT / "var" / "drill"
 PY = sys.executable
@@ -40,12 +44,15 @@ class Runner:
     def __init__(self):
         self.steps = []
 
-    def run(self, log_name, argv, expect=0, timeout=900):
+    def run(self, log_name, argv, expect=0, timeout=900, env=None):
         display = "python " + " ".join(argv)
         started = time.time()
+        overrides = dict(os.environ)
+        if env:
+            overrides.update(env)
         proc = subprocess.run([PY] + argv, cwd=str(ROOT), capture_output=True,
                               text=True, encoding="utf-8", errors="replace",
-                              timeout=timeout)
+                              timeout=timeout, env=overrides)
         elapsed = round(time.time() - started, 3)
         output = (proc.stdout or "") + (proc.stderr or "")
         path = EVID / log_name
@@ -69,7 +76,7 @@ def write_text(path, text):
 
 def prepare():
     if WORK.exists():
-        shutil.rmtree(WORK)
+        fsutil.remove_tree(WORK)
     WORK.mkdir(parents=True, exist_ok=True)
     EVID.mkdir(parents=True, exist_ok=True)
 
@@ -79,7 +86,8 @@ def drill_sqlite(runner):
     backups = "var/drill/backups"
     key_file = "var/drill/dump.key"
     passphrase = "drill-passphrase-not-committed"
-    write_text(ROOT / key_file, passphrase + "\n")
+    # written through the key guard: owner-only from creation, never world-readable
+    keys.write_key_file(ROOT / key_file, passphrase)
     # the passphrase travels in RESTORE_DUMP_KEY, never on a command line
     os.environ["RESTORE_DUMP_KEY"] = passphrase
     started_at = datetime.now(timezone.utc)
@@ -121,6 +129,14 @@ def drill_sqlite(runner):
         "ops/restore/whitelist_check.py", "--file",
         "docs/evidence/whitelist.json",
     ])
+    # screenshots are rendered from the artifact and the live command output
+    # above, not drawn: the page is written to var/ and shot by a headless browser
+    runner.run("10-whitelist-screenshots.log", [
+        "scripts/capture_whitelist.py",
+        "--whitelist", "docs/evidence/whitelist.json",
+        "--out-dir", "docs/evidence/screenshots",
+    ])
+    runner.run("11-key-permissions.log", ["scripts/check_key_file.py"])
 
     runner.run("verify-pass.log", [
         "ops/restore/verify_restore.py",
@@ -177,6 +193,9 @@ def drill_postgres(runner):
     backups = "var/drill/pg-backups"
     now = datetime.now(timezone.utc).replace(microsecond=0)
     instance = "pgdrill-" + now.strftime("%H%M%S")
+    # same passphrase file the sqlite drill created; never printed by these steps
+    key_file = "var/drill/dump.key"
+    os.environ.setdefault("RESTORE_DUMP_KEY", keys.read_key_file(ROOT / key_file))
     runner.run("20-pg-make-demo-data.log", [
         "ops/restore/make_demo_data.py", "--env", "test", "--backend", "postgres",
         "--now", utc(now), "--state-dir", state, "--backup-dir", backups,
@@ -205,12 +224,16 @@ def drill_postgres(runner):
         "--out-md", "docs/evidence/pg-verify.md",
         "--state-dir", state, "--backup-dir", backups,
     ])
-    runner.run("24-pg-delete.log", [
+    # the -Fc archive is produced against the local archive rig (drill_fc_rig):
+    # a 10.7 pg_dump cannot dump a 16 server, so the container proof runs where
+    # pg_dump can actually write an archive
+
+    runner.run("28-pg-delete.log", [
         "ops/restore/delete_instance.py", "--instance", instance,
         "--backend", "postgres",
         "--state-dir", state, "--backup-dir", backups,
     ])
-    runner.run("25-pg-delete-source.log", [
+    runner.run("29-pg-delete-source.log", [
         "ops/restore/delete_instance.py", "--instance", "source",
         "--backend", "postgres",
         "--state-dir", state, "--backup-dir", backups,
@@ -218,11 +241,93 @@ def drill_postgres(runner):
     return {"instance": instance, "elapsed": elapsed, "summary": summary}
 
 
+def fc_env():
+    """Environment for the local archive rig.
+
+    pg_dump refuses to dump a server newer than itself, and the only pg_dump on
+    this machine is 10.7, so the archive proof runs against a local server that
+    pg_dump can write: same code path, same envelope, a real archive.
+    """
+    port = os.environ.get("RESTORE_FC_PG_PORT")
+    host = os.environ.get("RESTORE_FC_PG_HOST")
+    if not port or not host:
+        return None
+    return {
+        "RESTORE_PG_HOST": host,
+        "RESTORE_PG_PORT": port,
+        "RESTORE_PG_USER": os.environ.get("RESTORE_FC_PG_USER", "postgres"),
+        "RESTORE_PG_PASSWORD": os.environ.get("RESTORE_FC_PG_PASSWORD", "drill-local"),
+        "RESTORE_PG_ADMIN_DB": os.environ.get("RESTORE_FC_PG_ADMIN_DB", "postgres"),
+        "RESTORE_PG_DB_PREFIX": os.environ.get("RESTORE_FC_PG_DB_PREFIX", "archive_rig_"),
+        "RESTORE_DUMP_KEY": keys.read_key_file(ROOT / "var/drill/dump.key"),
+    }
+
+
+def drill_fc_rig(runner):
+    """Seal a real pg_dump -Fc archive, unseal it, restore it, verify it."""
+    env = fc_env()
+    if env is None:
+        return None
+    state = "var/drill/fc-state"
+    backups = "var/drill/fc-backups"
+    key_file = "var/drill/dump.key"
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    day = utc(now)[:10]
+    runner.run("30-fc-make-demo-data.log", [
+        "ops/restore/make_demo_data.py", "--env", "test", "--backend", "postgres",
+        "--now", utc(now), "--state-dir", state, "--backup-dir", backups,
+        "--emit-dump", "--dump-format", "custom",
+    ], env=env)
+    runner.run("31-fc-snapshot-source.log", [
+        "ops/restore/snapshot_source.py", "--instance", "source",
+        "--backend", "postgres", "--out", "var/drill/fc-snapshot.json",
+        "--state-dir", state, "--backup-dir", backups,
+    ], env=env)
+    object_path = "var/drill/fc-backups/bucket/test/pg-dump-" + day + ".dump.enc"
+    runner.run("32-fc-dump-container.log", [
+        "scripts/check_dump_container.py", "--dump", object_path,
+        "--key-file", key_file, "--work-dir", "var/drill",
+        "--list-log", "docs/evidence/pg-restore-list.log",
+    ], env=env)
+    logical = "fc-logical-" + now.strftime("%H%M%S")
+    runner.run("33-fc-logical-restore.log", [
+        "ops/restore/logical_restore.py", "--env", "test", "--backend", "postgres",
+        "--date", day, "--new-instance-name", logical,
+        "--key-file", key_file,
+        "--state-dir", state, "--backup-dir", backups,
+    ], env=env)
+    runner.run("34-fc-verify.log", [
+        "ops/restore/verify_restore.py",
+        "--snapshot", "var/drill/fc-snapshot.json",
+        "--instance", logical, "--backend", "postgres",
+        "--out-json", "docs/evidence/pg-verify-logical.json",
+        "--out-md", "docs/evidence/pg-verify-logical.md",
+        "--state-dir", state, "--backup-dir", backups,
+    ], env=env)
+    runner.run("35-fc-delete-logical.log", [
+        "ops/restore/delete_instance.py", "--instance", logical,
+        "--backend", "postgres",
+        "--state-dir", state, "--backup-dir", backups,
+    ], env=env)
+    runner.run("36-fc-delete-source.log", [
+        "ops/restore/delete_instance.py", "--instance", "source",
+        "--backend", "postgres",
+        "--state-dir", state, "--backup-dir", backups,
+    ], env=env)
+    report = json.loads((EVID / "pg-verify-logical.json").read_text(encoding="utf-8"))
+    return {
+        "logical": logical, "object": object_path, "day": day,
+        "verdict": report["verdict"],
+        "passed": report["summary"]["passed"],
+        "tables": report["summary"]["tables"],
+    }
+
+
 def row(label, value):
     return "| " + label + " | " + str(value) + " |"
 
 
-def drill_record(sqlite_run, pg_run):
+def drill_record(sqlite_run, pg_run, fc_run=None):
     summary = sqlite_run["summary"]
     report = json.loads((EVID / "verify-pass.json").read_text(encoding="utf-8"))
     failed = json.loads((EVID / "verify-fail.json").read_text(encoding="utf-8"))
@@ -316,6 +421,21 @@ def drill_record(sqlite_run, pg_run):
         add("")
         add("日志：`docs/evidence/22-pg-pitr-restore.log`、`docs/evidence/23-pg-verify.log`。")
         add("白名单文本：`docs/evidence/whitelist-postgres.txt`。")
+    if fc_run:
+        add("")
+        add("## 附加：加密对象内层的 -Fc 归档在真实 PostgreSQL 上恢复")
+        add("")
+        add("| 项目 | 值 |")
+        add("| --- | --- |")
+        add(row("桶对象", "`" + fc_run["object"] + "`"))
+        add(row("解封后格式", "pg_dump 自定义归档（PGDMP），见 32-fc-dump-container.log"))
+        add(row("恢复到的临时库", fc_run["logical"]))
+        add(row("恢复后校验", fc_run["verdict"] + "（" + str(fc_run["passed"])
+                 + "/" + str(fc_run["tables"]) + " 张表通过）"))
+        add("")
+        add("`pg_restore --list` 的原始输出见 `docs/evidence/pg-restore-list.log`，")
+        add("逐条恢复与校验见 `docs/evidence/33-fc-logical-restore.log`、")
+        add("`docs/evidence/34-fc-verify.log`。")
     add("")
     add("## 演练记录模板（复制后填写）")
     add("")
@@ -347,6 +467,98 @@ def drill_record(sqlite_run, pg_run):
     return "\n".join(lines)
 
 
+def read_log(name: str) -> str:
+    path = EVID / name
+    return path.read_text(encoding="utf-8") if path.exists() else ""
+
+
+def png_facts(name: str) -> str:
+    path = EVID / "screenshots" / name
+    if not path.is_file():
+        return "missing"
+    data = path.read_bytes()
+    width, height = struct.unpack(">II", data[16:24])
+    return str(width) + "x" + str(height) + " " + str(len(data)) + " bytes"
+
+
+def write_ac_states(sqlite_run, pg_run, fc_run=None):
+    """Write docs/checks/ac-states.log: one row per claim, measured not typed."""
+    checks = ROOT / "docs" / "checks"
+    checks.mkdir(parents=True, exist_ok=True)
+    whitelist_log = read_log("04-whitelist-check.log")
+    shot_log = read_log("10-whitelist-screenshots.log")
+    key_log = read_log("11-key-permissions.log")
+    container_log = read_log("32-fc-dump-container.log")
+    tests_log = read_log("tests.log")
+    tests_lines = [line.strip() for line in tests_log.splitlines()
+                   if " passed" in line]
+    tests_line = tests_lines[-1] if tests_lines else "missing"
+    container_value = "-"
+    if "PG_RESTORE_TOC_ENTRIES:" in container_log:
+        toc = [l.split(":", 1)[1].strip() for l in container_log.splitlines()
+               if l.startswith("PG_RESTORE_TOC_ENTRIES:")][0]
+        same = [l.split(":", 1)[1].strip() for l in container_log.splitlines()
+                if l.startswith("ROUNDTRIP_BYTES_EQUAL:")]
+        container_value = (toc + " TOC entries, roundtrip_bytes_equal="
+                           + (same[0] if same else "missing"))
+    verify_pg = "-"
+    pg_json = EVID / "pg-verify-logical.json"
+    if pg_json.exists():
+        report = json.loads(pg_json.read_text(encoding="utf-8"))
+        verify_pg = (report["verdict"] + " " + str(report["summary"]["passed"])
+                     + "/" + str(report["summary"]["tables"]) + " tables")
+    rows = [
+        ("AC1", "PITR 恢复耗时与状态", "STATUS: created 且有 DURATION_SECONDS",
+         ["STATUS: created" if "STATUS: created" in read_log("03-pitr-restore.log")
+          else "missing"][0], "docs/evidence/03-pitr-restore.log"),
+        ("AC2", "一致性校验 PASS / FAIL", "PASS 与 FAIL 各一份，FAIL 指出表名",
+         ("PASS=" + str("VERDICT: PASS" in read_log("verify-pass.log"))
+          + " FAIL=" + str("VERDICT: FAIL" in read_log("verify-fail.log"))
+          + " failed_table=" + ("audit_events" if "audit_events" in read_log("verify-fail.log")
+                                 else "missing")),
+         "docs/evidence/verify-pass.log + verify-fail.log"),
+        ("AC3", "白名单校验输出", "WHITELIST: OK 且 bastion-only",
+         "WHITELIST_OK=" + str("WHITELIST: OK" in whitelist_log)
+         + " policy=" + ("bastion-only" if "POLICY: bastion-only" in whitelist_log
+                         else "missing"),
+         "docs/evidence/04-whitelist-check.log"),
+        ("AC3", "截图 1 白名单 JSON", "docs/evidence/screenshots/whitelist-json.png",
+         png_facts("whitelist-json.png"), "docs/evidence/screenshots/whitelist-json.png"),
+        ("AC3", "截图 2 校验命令输出", "docs/evidence/screenshots/whitelist-check.png",
+         png_facts("whitelist-check.png"), "docs/evidence/screenshots/whitelist-check.png"),
+        ("AC3", "截图 3 pg_hba 片段", "docs/evidence/screenshots/pg-hba-fragment.png",
+         png_facts("pg-hba-fragment.png"), "docs/evidence/screenshots/pg-hba-fragment.png"),
+        ("AC3", "截图渲染日志", "SCREENSHOT: 三行且 RESULT: 3 screenshots",
+         "shots=" + str(shot_log.count("SCREENSHOT: docs"))
+         + " result=" + str("RESULT: 3 screenshots" in shot_log),
+         "docs/evidence/10-whitelist-screenshots.log"),
+        ("AC4", "删除临时实例", "DELETE_INSTANCE ... status=deleted",
+         "deleted=" + str("status=deleted" in read_log("08-delete-instance.log")),
+         "docs/evidence/08-delete-instance.log"),
+        ("D2", "dump 容器内层格式", "自定义格式 pg_dump 归档，解密后字节不变",
+         container_value, "docs/evidence/32-fc-dump-container.log"),
+        ("D2", "pg_restore 列表", "pg_restore --list 解密产物成功",
+         "list_exit=" + ("0" if "PG_RESTORE_LIST_EXIT: 0" in container_log else "missing"),
+         "docs/evidence/pg-restore-list.log"),
+        ("D2", "解密产物恢复后校验", "VERDICT: PASS",
+         verify_pg, "docs/evidence/34-fc-verify.log"),
+        ("D2", "密钥文件权限", "owner_only=1 且放宽后被拒",
+         "owner_only=" + str("KEY_OWNER_ONLY: 1" in key_log)
+         + " refused_when_loose=" + str("KEY_GUARD_REFUSED: 1" in key_log),
+         "docs/evidence/11-key-permissions.log"),
+        ("ALL", "自动化测试", "全部通过",
+         tests_line, "docs/evidence/tests.log"),
+    ]
+    lines = ["# AC 状态实测表（scripts/run_evidence.py 实跑后生成，勿手改）",
+             "# 字段：AC | 状态项 | 期望值 | 实测值 | 证据文件",
+             "# 实测值由日志与文件现算，不是手写。",
+             ""]
+    for ac, item, expect, actual, evidence in rows:
+        lines.append(" | ".join([ac, item, expect, actual, evidence]))
+    write_text(checks / "ac-states.log", "\n".join(lines) + "\n")
+    print("AC_STATES: docs/checks/ac-states.log")
+
+
 def main():
     prepare()
     runner = Runner()
@@ -354,8 +566,10 @@ def main():
     sqlite_run = drill_sqlite(runner)
     sqlite_run["steps"] = list(runner.steps)
     pg_run = drill_postgres(runner)
-    record = drill_record(sqlite_run, pg_run)
+    fc_run = drill_fc_rig(runner)
+    record = drill_record(sqlite_run, pg_run, fc_run)
     write_text(EVID / "drill-record.md", record)
+    write_ac_states(sqlite_run, pg_run, fc_run)
     print(record)
     tail = tests["output"].strip().splitlines()[-1]
     print("TESTS: " + tail)

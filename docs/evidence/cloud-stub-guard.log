@@ -4,5 +4,5 @@ STUB_GUARD require_allow_simulated=1 without_flag_exit=4
 {"error": "backend_error", "message": "the cloud backend is an interface stub with no data plane; pass --allow-simulated to exercise the API shape only", "details": {}}
 ERROR: backend_error: the cloud backend is an interface stub with no data plane; pass --allow-simulated to exercise the API shape only
 
-ELAPSED_SECONDS=1.766
+ELAPSED_SECONDS=0.238
 EXIT=4

@@ -11,7 +11,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from rlib import cli  # noqa: E402
+from rlib import cli, dumpfmt, keys, pgbin  # noqa: E402
 from rlib.config import BACKENDS, ENVS  # noqa: E402
 from rlib.crypto import decrypt_bytes  # noqa: E402
 from rlib.errors import BackendError, UsageError  # noqa: E402
@@ -54,10 +53,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def resolve_passphrase(key_file: str | None) -> str:
     if key_file:
-        path = Path(key_file)
-        if not path.exists():
-            raise UsageError("key file not found: " + str(path))
-        return path.read_text(encoding="utf-8").strip()
+        # reads through keys.read_key_file so a key file that is readable by
+        # anyone but its owner is refused instead of silently trusted
+        return keys.read_key_file(key_file)
     value = os.environ.get("RESTORE_DUMP_KEY", "").strip()
     if not value:
         raise UsageError("no dump passphrase: pass --key-file or set RESTORE_DUMP_KEY")
@@ -91,16 +89,14 @@ def import_sql(provider, name: str, payload: bytes) -> None:
 
 
 def import_custom(provider, name: str, payload: bytes) -> None:
-    pg_restore = shutil.which("pg_restore")
-    if not pg_restore:
-        raise BackendError(
-            "pg_restore is required for a custom-format dump; "
-            "install the PostgreSQL client or use the .sql branch"
-        )
+    # The decrypted payload is a real pg_dump -Fc archive: it is written out
+    # byte for byte and handed to pg_restore, never re-encoded.
+    pg_restore = pgbin.find_tool("pg_restore")
     pg = provider.conn_kwargs(provider.db_name(name))
     with tempfile.NamedTemporaryFile(suffix=".dump", delete=False) as handle:
         handle.write(payload)
         temp_path = handle.name
+    keys.restrict(temp_path)
     try:
         env = dict(os.environ)
         env["PGPASSWORD"] = pg["password"]
@@ -112,7 +108,21 @@ def import_custom(provider, name: str, payload: bytes) -> None:
             raise BackendError("pg_restore failed: "
                                + proc.stderr.decode("utf-8", "replace")[:300])
     finally:
-        Path(temp_path).unlink(missing_ok=True)
+        keys.discard(temp_path)
+
+
+def describe_payload(fmt: str, payload: bytes) -> dict:
+    """Prove the decrypted bytes are what the object name claims."""
+    detected = dumpfmt.detect_format(payload)
+    info = {"detected": detected, "declared": fmt,
+            "plaintext_sha256": hashlib.sha256(payload).hexdigest()}
+    if detected == "custom":
+        info.update(dumpfmt.describe_custom(payload))
+    if detected != fmt:
+        raise BackendError(
+            "dump object is a " + detected + " payload but its name says "
+            + fmt + "; rename the object or fix the backup job")
+    return info
 
 
 def main(argv=None) -> int:
@@ -149,6 +159,7 @@ def main(argv=None) -> int:
 
     passphrase = resolve_passphrase(args.key_file)
     payload = decrypt_bytes(blob, passphrase)
+    detail = describe_payload(fmt, payload)
     provider = get_provider(settings, settings.backend)
     provider.create_empty(name, meta={
         "kind": "logical",
@@ -166,6 +177,10 @@ def main(argv=None) -> int:
         "status": "restored",
         "plaintext_bytes": len(payload),
         "plaintext_sha256": hashlib.sha256(payload).hexdigest(),
+        "plaintext_detected_format": detail["detected"],
+        "archive": detail if fmt == "custom" else None,
+        "key_source": keys.source_label(args.key_file),
+        "key_fingerprint": keys.fingerprint(passphrase),
         "duration_seconds": round((datetime.now(timezone.utc) - started).total_seconds(), 3),
         "whitelist": {"allowed_cidrs": provider.settings.bastion_cidrs,
                       "policy": "bastion-only"},
@@ -181,6 +196,12 @@ def main(argv=None) -> int:
     print("OBJECT_BYTES: " + str(len(blob)))
     print("OBJECT_SHA256: " + summary["object_sha256"])
     print("PLAINTEXT_BYTES: " + str(len(payload)))
+    print("PLAINTEXT_SHA256: " + summary["plaintext_sha256"])
+    if fmt == "custom":
+        print("DUMP_ARCHIVE: " + dumpfmt.summary_line(payload))
+        print("PG_RESTORE: " + pgbin.version(pgbin.find_tool("pg_restore")))
+    print("KEY_SOURCE: " + keys.source_label(args.key_file)
+          + " (owner-only, " + keys.fingerprint(passphrase) + ")")
     print("WHITELIST_CIDRS: " + ", ".join(provider.settings.bastion_cidrs))
     print("DSN_MASKED: " + provider.dsn_masked(name))
     if args.json_path:

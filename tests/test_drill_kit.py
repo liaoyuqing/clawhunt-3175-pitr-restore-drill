@@ -32,10 +32,10 @@ import make_demo_data  # noqa: E402
 import pitr_restore  # noqa: E402
 import snapshot_source  # noqa: E402
 import verify_restore  # noqa: E402
-from rlib import cli  # noqa: E402
+from rlib import cli, crypto, dumpfmt, keys  # noqa: E402
 from rlib.config import load_settings  # noqa: E402
 from rlib.crypto import decrypt_bytes, encrypt_bytes  # noqa: E402
-from rlib.errors import BackendError, InstanceConflict, WhitelistError  # noqa: E402
+from rlib.errors import BackendError, InstanceConflict, UsageError, WhitelistError  # noqa: E402
 from rlib.providers import get_provider  # noqa: E402
 from rlib.timeutil import TimeParseError, iso_utc, parse_target_time, utc_now  # noqa: E402
 from rlib.whitelist import assert_bastion_only  # noqa: E402
@@ -384,7 +384,7 @@ def test_postgres_delete_command_is_a_drop_database(drill):
 def test_logical_restore_round_trip(drill):
     day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     key_file = drill["root"] / "dump.key"
-    key_file.write_text(DUMP_PASS + "\n", encoding="utf-8")
+    keys.write_key_file(key_file, DUMP_PASS)
     code, text = quiet(logical_restore.main, [
         "--env", "test", "--date", day,
         "--new-instance-name", "drill-logical",
@@ -398,6 +398,80 @@ def test_logical_restore_round_trip(drill):
     code, report, _ = verify(drill, "drill-logical")
     assert code == 0
     assert report["verdict"] == "PASS"
+
+
+# -- 8. dump container and passphrase handling ---------------------------
+def custom_archive(payload: bytes = b"row-bytes" * 8) -> bytes:
+    """A minimal byte-exact pg_dump -Fc header, as pg_dump writes it."""
+    header = b"PGDMP" + bytes([1, 13, 0, 4, 8, 1, 1, 1, 0, 0, 0])
+    return header + payload
+
+
+def test_custom_archive_header_is_read_without_pg_restore():
+    archive = custom_archive()
+    assert dumpfmt.detect_format(archive) == "custom"
+    info = dumpfmt.describe_custom(archive)
+    assert info["format"] == "CUSTOM"
+    assert info["archive_version"] == "1.13-0"
+    assert info["int_size"] == 4 and info["off_size"] == 8
+    assert "pg_dump archive v1.13-0 CUSTOM" in dumpfmt.summary_line(archive)
+    assert dumpfmt.detect_format(b"SQLite format 3\x00rest") == "sqlite"
+    assert dumpfmt.detect_format(b"INSERT INTO t VALUES (1);") == "sql"
+    with pytest.raises(BackendError):
+        dumpfmt.describe_custom(b"not-an-archive")
+
+
+def test_sealed_object_is_recognised_and_round_trips_byte_for_byte():
+    archive = custom_archive()
+    sealed = encrypt_bytes(archive, DUMP_PASS)
+    assert crypto.is_sealed(sealed)
+    assert not crypto.is_sealed(archive)
+    assert decrypt_bytes(sealed, DUMP_PASS) == archive
+
+
+def loosen(path) -> None:
+    """Grant a second principal read access, the way a careless copy would."""
+    if os.name == "nt":
+        subprocess.run(["icacls", str(path), "/grant", "*S-1-1-0:R"],
+                       capture_output=True, check=False)
+    else:
+        os.chmod(path, 0o644)
+
+
+def test_key_file_is_owner_only_and_the_guard_refuses_loose_permissions(tmp_path):
+    """0600/single-ACE on create, and read_key_file fails closed when loose."""
+    path = tmp_path / "dump.key"
+    keys.write_key_file(path, DUMP_PASS)
+    report = keys.permissions(path)
+    assert report["owner_only"] is True
+    assert keys.read_key_file(path) == DUMP_PASS
+    assert keys.fingerprint(DUMP_PASS).startswith("sha256:")
+    assert DUMP_PASS not in report["detail"]
+    loosen(path)
+    assert keys.permissions(path)["owner_only"] is False
+    with pytest.raises(UsageError):
+        keys.read_key_file(path)
+    keys.discard(path)
+    assert not path.exists()
+
+
+def test_logical_restore_refuses_a_mislabelled_custom_object(drill):
+    """A .dump.enc that holds SQLite bytes must not reach pg_restore."""
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    bucket = drill["backups"] / "bucket" / "test"
+    bucket.mkdir(parents=True, exist_ok=True)
+    (bucket / ("pg-dump-" + day + ".dump.enc")).write_bytes(
+        encrypt_bytes(b"SQLite format 3\x00" + b"x" * 32, DUMP_PASS))
+    key_file = drill["root"] / "dump.key"
+    keys.write_key_file(key_file, DUMP_PASS)
+    with pytest.raises(BackendError):
+        quiet(logical_restore.main, [
+            "--env", "test", "--date", day,
+            "--new-instance-name", "drill-mislabelled",
+            "--key-file", str(key_file),
+            "--state-dir", str(drill["state"]),
+            "--backup-dir", str(drill["backups"]),
+        ])
 
 
 def test_wrong_passphrase_cannot_decrypt():

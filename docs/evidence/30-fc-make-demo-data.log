@@ -1,0 +1,15 @@
+$ python ops/restore/make_demo_data.py --env test --backend postgres --now 2026-12-11T13:22:04Z --state-dir var/drill/fc-state --backup-dir var/drill/fc-backups --emit-dump --dump-format custom
+
+BASE_BACKUP: 20261209T130000Z
+BASE_TIME: 2026-12-09T13:00:00Z
+BASE_ROWS: 1337
+CHANGE_EVENTS: 58
+SOURCE_INSTANCE: source (postgres)
+DUMP_OBJECT: var\drill\fc-backups\bucket\test\pg-dump-2026-12-11.dump.enc
+DUMP_INNER_FORMAT: custom
+DUMP_PLAINTEXT_BYTES: 317241
+DUMP_OBJECT_BYTES: 317319
+DUMP_PLAINTEXT_SHA256: 0de01383e5061d68605559398b2ca97f9328e87a3d4af67b3d2c41760f1f7ec8
+
+ELAPSED_SECONDS=4.158
+EXIT=0

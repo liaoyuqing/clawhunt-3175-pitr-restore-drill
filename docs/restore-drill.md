@@ -130,7 +130,67 @@ cloud 后端只会删除控制面包裹，不会触碰原实例。
 每次演练把 `docs/evidence/` 整体提交（或随工单附件），至少包含：
 
 - `tests.log`、`verify-pass.log`、`verify-fail.log`、`dry-run.json`、`whitelist.txt`、`drill-record.md`；
+- `screenshots/whitelist-json.png`、`screenshots/whitelist-check.png`、`screenshots/pg-hba-fragment.png`（第 10 节）；
+- `pg-restore-list.log`、`24-pg-dump-container.log`、`11-key-permissions.log`（第 11 节）；
+- `docs/checks/ac-states.log`（AC 状态实测表）；
 - 失败时的 `verify-fail.json` 与对应表名；
 - 删除命令的执行输出。
 
 季度复盘只看两个数：**恢复耗时**与 **FAILED_TABLES 是否为空**。
+
+## 10. 白名单截图与文本留档
+
+演练在真实实例上产出 `whitelist.json` 之后，用本机 headless 浏览器把**真实文件内容**
+与**真实命令输出**渲染成只读页面再实拍，得到三张图（不是手绘，也不是重打）：
+
+| 文件 | 拍的是什么 |
+| --- | --- |
+| `docs/evidence/screenshots/whitelist-json.png` | `docs/evidence/whitelist.json` 全文，含 `security_group.ingress`；页头记录源路径、字节数、sha256 |
+| `docs/evidence/screenshots/whitelist-check.png` | 现场执行 `python ops/restore/whitelist_check.py --file docs/evidence/whitelist.json` 的真实输出（`WHITELIST: OK`、`POLICY: bastion-only`、`INGRESS_RULES: 1`、`RESULT: bastion-only whitelist verified`）与 `EXIT=0` |
+| `docs/evidence/screenshots/pg-hba-fragment.png` | 同一份 JSON 里 `pg_hba_fragment` 字段的原文（`host all all 10.20.30.0/24 scram-sha-256`） |
+
+生成命令：
+
+```bash
+python scripts/capture_whitelist.py --whitelist docs/evidence/whitelist.json
+```
+
+页面写到 `var/screens/`（不入库），截图由 Edge/Chrome 的 headless 模式实拍；
+没有浏览器时脚本打印 `RESULT: SKIPPED` 并 exit 0，演练流程不因此中断。
+同值文本日志 `docs/checks/ac-states.log`（字段：AC / 状态项 / 期望值 / 实测值 / 证据文件）
+由 `scripts/run_evidence.py` 实跑后按日志现算生成，供只读正文的平台侧核对。
+
+## 11. 逻辑 dump 容器与口令文件
+
+桶里的 `pg-dump-<日期>.dump.enc` 是一个 RSTOR2 信封：`RSTOR2\n` + salt(16) + iv(16) +
+AES-256-CBC 密文 + HMAC-SHA256 tag(32)，密钥由 PBKDF2-SHA256（200000 轮）从口令派生。
+**信封只包一层，不改内层字节**：
+
+- `postgres` 后端的内层是标准 `pg_dump --format=custom`（-Fc）归档，明文以 `PGDMP` 开头，
+  由 `make_demo_data.py --emit-dump --dump-format custom` 直接调 `pg_dump` 产出；
+- 恢复时 `logical_restore.py` 解密后把字节**原样**写到临时文件交给 `pg_restore`，
+  不重新编码、不转成 SQL，临时文件用完即删；
+- `sqlite` 后端的内层是数据库文件本身，`sql` 后端的内层是 `INSERT` 语句，同一套信封。
+
+自检容器（会打印 SEALED_* / DECRYPTED_* 与 `ROUNDTRIP_BYTES_EQUAL: 1`，再把解密产物
+交给 `pg_restore --list`，原始输出落到 `docs/evidence/pg-restore-list.log`）：
+
+```bash
+python scripts/check_dump_container.py --dump var/drill/pg-backups/bucket/test/pg-dump-<日期>.dump.enc \
+    --key-file var/drill/dump.key --list-log docs/evidence/pg-restore-list.log
+```
+
+口令走 `--key-file` 或 `RESTORE_DUMP_KEY`，两种方式都**不上命令行、不进日志、不进正文**。
+`--key-file` 指向的文件必须仅属主可读：`rlib/keys.py` 的 `write_key_file` 创建时即 0600
+（Windows 上禁用继承、只留当前用户一条 ACE），`read_key_file` 读之前先 `assert_owner_only`，
+权限放宽就抛 `UsageError`（exit 2）而不是照读。日志里只有来源与 `sha256:<16 位>` 指纹。
+
+```bash
+python scripts/check_key_file.py    # 建合规 key → 回读 ACL → 读通 → 故意放宽 → 必须被拒
+```
+
+为什么 `-Fc` 证据在另一台实例上产出：`pg_dump` 拒绝转储比自己更新的服务器，
+所以「产归档」这一步只能跑在 `pg_dump` 版本的服务器上；演练脚本本身与服务器版本无关。
+`scripts/run_evidence.py` 用 `RESTORE_FC_PG_PORT`（以及可选的 `RESTORE_FC_PG_HOST/USER/
+PASSWORD/ADMIN_DB/DB_PREFIX`）指向这台归档机，跑 30~36 步：建源数据 → 拍快照 →
+`pg_dump -Fc` 封进 RSTOR2 → 解封 + `pg_restore --list` → 恢复进新库 → 一致性校验 → 删除。

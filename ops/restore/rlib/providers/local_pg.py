@@ -72,9 +72,21 @@ class LocalPgProvider(Provider):
             with conn.cursor() as cur:
                 cur.execute('CREATE DATABASE "' + target + '" TEMPLATE template0')
 
+    def _server_version(self, cur) -> int:
+        cur.execute("SHOW server_version_num")
+        return int(cur.fetchone()[0])
+
     def _delete_backend(self, name: str) -> None:
         target = self.db_name(name)
+        # DROP DATABASE ... WITH (FORCE) only exists from PostgreSQL 13 on;
+        # older servers need the connections closed first, then a plain DROP.
         with self._connect() as conn:
             conn.autocommit = True
             with conn.cursor() as cur:
-                cur.execute('DROP DATABASE IF EXISTS "' + target + '" WITH (FORCE)')
+                version = self._server_version(cur)
+                if version >= 130000:
+                    cur.execute('DROP DATABASE IF EXISTS "' + target + '" WITH (FORCE)')
+                    return
+                cur.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
+                            " WHERE datname = %s AND pid <> pg_backend_pid()", (target,))
+                cur.execute('DROP DATABASE IF EXISTS "' + target + '"')

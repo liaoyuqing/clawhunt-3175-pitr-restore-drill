@@ -13,6 +13,7 @@ from __future__ import annotations
 import gc
 import os
 import stat
+import subprocess
 import time
 from pathlib import Path
 
@@ -23,6 +24,22 @@ RETRY_SLEEP = 0.05
 def _make_writable(path) -> None:
     try:
         os.chmod(path, stat.S_IWRITE)
+    except OSError:
+        pass
+
+
+def _reset_acl(path) -> None:
+    """Restore inherited permissions; a hardened key file has no DELETE bit.
+
+    The passphrase file is created owner-only (read, no delete) on purpose, so
+    a plain unlink fails until the ACL is reset. That is an expected step of
+    cleaning up a drill, not an error worth failing the run over.
+    """
+    if os.name != "nt":
+        return
+    try:
+        subprocess.run(["icacls", str(path), "/reset"],
+                       capture_output=True, check=False)
     except OSError:
         pass
 
@@ -41,6 +58,10 @@ def _remove_entries(root: Path) -> None:
                 os.unlink(target)
             except FileNotFoundError:
                 pass
+            except PermissionError:
+                _reset_acl(target)
+                _make_writable(target)
+                os.unlink(target)
         for name in dirnames:
             target = os.path.join(dirpath, name)
             _make_writable(target)

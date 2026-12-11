@@ -46,6 +46,9 @@ docs/
   evidence/             # 最近一次演练的全部日志与报告
 examples/quickstart.py  # 零前置最小样例（临时目录自建库，独立入口）
 scripts/run_evidence.py # 一键复跑整场演练并重建证据
+scripts/capture_whitelist.py    # headless 浏览器把真实白名单与真实校验输出拍成 PNG
+scripts/check_dump_container.py # 解封 RSTOR2 信封，确认内层是 pg_dump -Fc 并跑 pg_restore --list
+scripts/check_key_file.py       # 验证口令文件仅属主可读、放宽权限后会被拒绝
 tests/                  # pytest 用例
 ```
 
@@ -60,6 +63,8 @@ provider 层把「云控制面」与「数据面」分开，同一套校验逻�
 | `cloud` | **接口占位**，无数据面 | 仅生成计划与资源描述，需 `--allow-simulated` |
 
 选择方式：`--backend postgres`，或环境变量 `RESTORE_BACKEND`。
+删除临时库时脚本会先看服务器版本：13 及以上用 `DROP DATABASE ... WITH (FORCE)`，
+更老的服务器先 `pg_terminate_backend` 再普通 `DROP`（10.x 没有 `WITH (FORCE)`）。
 
 ## 诚实声明（mock 面）
 
@@ -88,6 +93,27 @@ RESTORE_DUMP_KEY=...                   # dump 口令，或改用 --key-file / --
 
 凭据只从环境变量或 `--key-file` 读取，不写进仓库任何文件，也不出现在日志里。
 
+## 逻辑 dump 容器与口令
+
+桶里的 `pg-dump-<日期>.dump.enc` 是 RSTOR2 信封（`RSTOR2\n` + salt + iv + AES-256-CBC
+密文 + HMAC-SHA256 tag，PBKDF2-SHA256 200000 轮派生密钥）。**信封只包一层，不改内层字节**：
+
+- `postgres` 后端的内层是标准 `pg_dump --format=custom`（-Fc）归档（明文以 `PGDMP` 开头），
+  由 `make_demo_data.py --emit-dump --dump-format custom` 直接调 `pg_dump` 产出；
+- 恢复时 `logical_restore.py` 解密后把字节原样写到临时文件交给 `pg_restore`，不重新编码；
+- `sqlite` 后端的内层是数据库文件本身，`sql` 后端的内层是 `INSERT` 语句。
+
+```bash
+# 解封 + 逐字节比对 + pg_restore --list（原始输出落 docs/evidence/pg-restore-list.log）
+python scripts/check_dump_container.py --dump var/drill/pg-backups/bucket/test/pg-dump-<日期>.dump.enc \
+    --key-file var/drill/dump.key --list-log docs/evidence/pg-restore-list.log
+```
+
+口令文件必须仅属主可读（0600 / Windows 单 ACE）：`rlib/keys.py` 的 `write_key_file` 创建时
+即收紧权限，`read_key_file` 读前先断言，权限放宽就抛 `UsageError`（exit 2）。口令不上命令行、
+不进日志、不进正文，输出里只有来源和 `sha256:<16 位>` 指纹；`python scripts/check_key_file.py`
+会先证明合规文件可读，再放宽权限证明会被拒绝。
+
 ## 退出码
 
 | 退出码 | 含义 |
@@ -104,10 +130,16 @@ RESTORE_DUMP_KEY=...                   # dump 口令，或改用 --key-file / --
 ```bash
 pip install -r requirements.txt
 python examples/quickstart.py           # 零前置最小样例（脚本内 0.07 秒）
-python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志
-python -m pytest tests -ra              # 27 个用例，其中 1 个需 RESTORE_PG_* 才跑 PostgreSQL 端到端
+python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志与截图
+# 可选：额外在可达的 PostgreSQL 上复跑（设置 RESTORE_PG_*），并在本机归档机上产真 -Fc：
+# RESTORE_FC_PG_PORT=55433 python scripts/run_evidence.py
+python -m pytest tests -ra              # 31 个用例，其中 1 个需 RESTORE_PG_* 才跑 PostgreSQL 端到端
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →
-白名单检查 → 校验 PASS → 删 1 行 → 校验 FAIL → 逻辑恢复 → 删除临时实例，
-并把每步的真实输出写入 `docs/evidence/`（首行是实际命令，末行是 `EXIT=n`）。
+白名单检查 → 白名单截图 → 口令权限自检 → 校验 PASS → 删 1 行 → 校验 FAIL → 逻辑恢复 →
+删除临时实例；若设置了 `RESTORE_PG_*`，再在真 PostgreSQL 上复跑一遍，并额外产出
+`-Fc` 归档、解封校验与逻辑恢复（`24-pg-dump-container.log`、`pg-restore-list.log`、
+`25-pg-logical-restore.log`、`26-pg-verify-logical.log`）。每步真实输出写入
+`docs/evidence/`（首行是实际命令，末行是 `EXIT=n`），最后按日志现算生成
+`docs/checks/ac-states.log`。

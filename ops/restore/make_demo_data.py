@@ -11,18 +11,21 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import random
+import subprocess
 import sys
+import tempfile
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from rlib import cli  # noqa: E402
+from rlib import cli, pgbin  # noqa: E402
 from rlib.config import BACKENDS, ENVS  # noqa: E402
 from rlib.crypto import encrypt_bytes  # noqa: E402
-from rlib.errors import UsageError  # noqa: E402
+from rlib.errors import BackendError, UsageError  # noqa: E402
 from rlib.providers import get_provider  # noqa: E402
 from rlib.timeutil import parse_target_time, utc_now  # noqa: E402
 
@@ -299,23 +302,60 @@ def render_insert_sql(adapter) -> str:
     return "\n".join(statements) + "\n"
 
 
-def emit_dump(settings, provider, source: str, day: str, passphrase: str) -> dict:
+def pg_dump_custom(provider, source: str) -> bytes:
+    """Produce a real ``pg_dump -Fc`` archive of the source database.
+
+    The archive is the inner payload the bucket object carries: it is a
+    stock PostgreSQL custom-format archive, byte for byte, so the restore
+    path can hand the decrypted bytes straight to ``pg_restore``.
+    """
+    pg_dump = pgbin.find_tool("pg_dump")
+    pg = provider.conn_kwargs(provider.db_name(source))
+    env = dict(os.environ)
+    env["PGPASSWORD"] = pg["password"]
+    handle = tempfile.NamedTemporaryFile(suffix=".dump", delete=False)
+    temp_path = Path(handle.name)
+    handle.close()
+    try:
+        cmd = [pg_dump, "--format=custom", "--compress=0", "--no-owner",
+               "--no-acl", "-h", pg["host"], "-p", str(pg["port"]),
+               "-U", pg["user"], "-f", str(temp_path), pg["dbname"]]
+        proc = subprocess.run(cmd, capture_output=True, env=env, check=False)
+        if proc.returncode != 0:
+            raise BackendError("pg_dump failed: "
+                               + proc.stderr.decode("utf-8", "replace")[:300])
+        payload = temp_path.read_bytes()
+    finally:
+        temp_path.unlink(missing_ok=True)
+    if not payload.startswith(b"PGDMP"):
+        raise BackendError("pg_dump did not produce a custom-format archive")
+    return payload
+
+
+def emit_dump(settings, provider, source: str, day: str, passphrase: str,
+              dump_format: str = "sql") -> dict:
     bucket = settings.backup_dir / "bucket" / settings.env
     bucket.mkdir(parents=True, exist_ok=True)
+    inner = "sqlite"
     if provider.backend == "sqlite":
         payload = provider.db_path(source).read_bytes()
         target = bucket / ("logical-" + day + ".sqlite.enc")
+    elif dump_format == "custom":
+        payload = pg_dump_custom(provider, source)
+        inner = "custom"
+        target = bucket / ("pg-dump-" + day + ".dump.enc")
     else:
         adapter = provider.adapter(source)
         try:
             payload = render_insert_sql(adapter).encode("utf-8")
         finally:
             adapter.close()
+        inner = "sql"
         target = bucket / ("pg-dump-" + day + ".sql.enc")
     blob = encrypt_bytes(payload, passphrase)
     target.write_bytes(blob)
     return {"object": str(target), "plaintext_bytes": len(payload),
-            "object_bytes": len(blob),
+            "object_bytes": len(blob), "inner_format": inner,
             "plaintext_sha256": hashlib.sha256(payload).hexdigest()}
 
 
@@ -331,6 +371,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="also write an encrypted logical dump for today")
     parser.add_argument("--dump-key", default=None,
                         help="passphrase for the emitted dump (default RESTORE_DUMP_KEY)")
+    parser.add_argument("--dump-format", default="sql", choices=["sql", "custom"],
+                        help="inner payload of the emitted object: plain INSERT "
+                             "SQL, or a real pg_dump -Fc archive (postgres only)")
     cli.add_settings_args(parser, backend_choices=BACKENDS, env_choices=ENVS)
     return parser
 
@@ -360,8 +403,10 @@ def main(argv=None) -> int:
         passphrase = args.dump_key or __import__("os").environ.get("RESTORE_DUMP_KEY", "")
         if not passphrase:
             raise UsageError("--emit-dump needs --dump-key or RESTORE_DUMP_KEY")
-        info = emit_dump(settings, provider, "source", now.strftime("%Y-%m-%d"), passphrase)
+        info = emit_dump(settings, provider, "source", now.strftime("%Y-%m-%d"),
+                         passphrase, args.dump_format)
         print("DUMP_OBJECT: " + info["object"])
+        print("DUMP_INNER_FORMAT: " + info["inner_format"])
         print("DUMP_PLAINTEXT_BYTES: " + str(info["plaintext_bytes"]))
         print("DUMP_OBJECT_BYTES: " + str(info["object_bytes"]))
         print("DUMP_PLAINTEXT_SHA256: " + info["plaintext_sha256"])

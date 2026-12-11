@@ -1,0 +1,25 @@
+$ python scripts/capture_whitelist.py --whitelist docs/evidence/whitelist.json --out-dir docs/evidence/screenshots
+
+CHECK_COMMAND: python ops/restore/whitelist_check.py --file docs\evidence\whitelist.json
+CHECK_EXIT: 0
+CHECK_STDOUT_LINES: 6
+BROWSER: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
+SCREENSHOT_LAYOUT: 1180x1476
+SCREENSHOT: docs\evidence\screenshots\whitelist-json.png
+SCREENSHOT_SIZE: 1180x1476
+SCREENSHOT_BYTES: 30785
+SCREENSHOT_SOURCE: docs\evidence\whitelist.json sha256=fcf6ff265dc94c1b
+SCREENSHOT_LAYOUT: 1180x487
+SCREENSHOT: docs\evidence\screenshots\whitelist-check.png
+SCREENSHOT_SIZE: 1180x487
+SCREENSHOT_BYTES: 21700
+SCREENSHOT_SOURCE: docs\evidence\whitelist.json sha256=fcf6ff265dc94c1b
+SCREENSHOT_LAYOUT: 1180x487
+SCREENSHOT: docs\evidence\screenshots\pg-hba-fragment.png
+SCREENSHOT_SIZE: 1180x487
+SCREENSHOT_BYTES: 18908
+SCREENSHOT_SOURCE: docs\evidence\whitelist.json sha256=fcf6ff265dc94c1b
+RESULT: 3 screenshots captured from docs\evidence\whitelist.json
+
+ELAPSED_SECONDS=16.756
+EXIT=0
