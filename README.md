@@ -129,7 +129,7 @@ python scripts/check_dump_container.py --dump var/drill/pg-backups/bucket/test/p
 
 ```bash
 pip install -r requirements.txt
-python examples/quickstart.py           # 零前置最小样例（脚本内 0.07 秒）
+python examples/quickstart.py           # 零前置最小样例（脚本内约 0.4 秒）
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志与截图
 # 可选：额外在可达的 PostgreSQL 上复跑（设置 RESTORE_PG_*），并在本机归档机上产真 -Fc：
 # RESTORE_FC_PG_PORT=55433 python scripts/run_evidence.py
@@ -139,7 +139,7 @@ python -m pytest tests -ra              # 31 个用例，其中 1 个需 RESTORE
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →
 白名单检查 → 白名单截图 → 口令权限自检 → 校验 PASS → 删 1 行 → 校验 FAIL → 逻辑恢复 →
 删除临时实例；若设置了 `RESTORE_PG_*`，再在真 PostgreSQL 上复跑一遍，并额外产出
-`-Fc` 归档、解封校验与逻辑恢复（`24-pg-dump-container.log`、`pg-restore-list.log`、
-`25-pg-logical-restore.log`、`26-pg-verify-logical.log`）。每步真实输出写入
+`-Fc` 归档、解封校验与逻辑恢复（`32-fc-dump-container.log`、`pg-restore-list.log`、
+`33-fc-logical-restore.log`、`34-fc-verify.log`）。每步真实输出写入
 `docs/evidence/`（首行是实际命令，末行是 `EXIT=n`），最后按日志现算生成
 `docs/checks/ac-states.log`。

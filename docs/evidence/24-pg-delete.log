@@ -1,7 +1,0 @@
-$ python ops/restore/delete_instance.py --instance pgdrill-112025 --backend postgres --state-dir var/drill/pg-state --backup-dir var/drill/pg-backups
-
-DELETE_INSTANCE instance=pgdrill-112025 backend=postgres existed=true status=deleted
-COMMAND: bash ops/restore/delete_instance.sh --backend postgres --env test --instance pgdrill-112025    # DROP DATABASE IF EXISTS "restore_drill_test_pgdrill_112025" WITH (FORCE)
-
-ELAPSED_SECONDS=0.949
-EXIT=0

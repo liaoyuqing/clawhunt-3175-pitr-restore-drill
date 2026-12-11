@@ -131,7 +131,7 @@ cloud 后端只会删除控制面包裹，不会触碰原实例。
 
 - `tests.log`、`verify-pass.log`、`verify-fail.log`、`dry-run.json`、`whitelist.txt`、`drill-record.md`；
 - `screenshots/whitelist-json.png`、`screenshots/whitelist-check.png`、`screenshots/pg-hba-fragment.png`（第 10 节）；
-- `pg-restore-list.log`、`24-pg-dump-container.log`、`11-key-permissions.log`（第 11 节）；
+- `pg-restore-list.log`、`32-fc-dump-container.log`、`11-key-permissions.log`（第 11 节）；
 - `docs/checks/ac-states.log`（AC 状态实测表）；
 - 失败时的 `verify-fail.json` 与对应表名；
 - 删除命令的执行输出。
