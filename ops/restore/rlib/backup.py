@@ -7,7 +7,11 @@ shape with portable artifacts:
   backups/<base_id>/schema.sql      CREATE TABLE statements
   backups/<base_id>/rows/*.jsonl    the base backup, one row per line
   backups/<base_id>/manifest.json   base time, tables, row counts
-  backups/<base_id>/changelog.jsonl ordered insert/update/delete events
+backups/<base_id>/changelog.jsonl ordered insert/update/delete events
+
+A physical base backup (pg_basebackup) has the same manifest shape but
+``kind = pg_basebackup`` and a ``data_dir`` that points at the copied cluster;
+its recovery is real WAL replay, not the change-log replay described below.
 
 Replaying every event whose ``changed_at`` is not after the target time gives
 the state of the database at that instant -- exactly what a PITR restore does.
@@ -42,6 +46,9 @@ class BackupManifest:
     changelog_file: Path
     tables: dict = field(default_factory=dict)
     root: Path = Path(".")
+    kind: str = "logical"
+    data_dir: str | None = None
+    source_db: str | None = None
 
     def rows_for(self, table: str):
         path = self.rows_dir / f"{table}.jsonl"
@@ -75,14 +82,35 @@ def latest_base_id(backup_dir) -> str:
     return ids[-1]
 
 
-def load_manifest(backup_dir, base_id: str | None = None) -> BackupManifest:
+def manifest_kind(folder) -> str:
+    path = Path(folder) / "manifest.json"
+    if not path.exists():
+        return "logical"
+    try:
+        return str(json.loads(path.read_text(encoding="utf-8")).get("kind") or "logical")
+    except ValueError:
+        return "logical"
+
+
+def load_manifest(backup_dir, base_id: str | None = None, *,
+                  kind: str | None = None) -> BackupManifest:
     root = Path(backup_dir)
+    if base_id is None and kind is not None:
+        matching = [i for i in list_base_ids(root) if manifest_kind(root / i) == kind]
+        if not matching:
+            raise BackendError("no " + kind + " base backup under " + str(root)
+                               + "; run ops/restore/base_backup.py first")
+        base_id = matching[-1]
     chosen = base_id or latest_base_id(root)
     folder = root / chosen
     manifest_path = folder / "manifest.json"
     if not manifest_path.exists():
         raise BackendError(f"base backup manifest not found: {manifest_path}")
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    found_kind = str(data.get("kind") or "logical")
+    if kind is not None and found_kind != kind:
+        raise BackendError("base backup " + chosen + " is a " + found_kind
+                           + " backup, expected " + kind)
     return BackupManifest(
         base_id=chosen,
         base_time=data["base_time"],
@@ -91,6 +119,9 @@ def load_manifest(backup_dir, base_id: str | None = None) -> BackupManifest:
         changelog_file=folder / data.get("changelog_file", "changelog.jsonl"),
         tables=data.get("tables", {}),
         root=folder,
+        kind=found_kind,
+        data_dir=data.get("data_dir"),
+        source_db=data.get("source_db"),
     )
 
 

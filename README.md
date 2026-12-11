@@ -63,45 +63,49 @@ provider 层把「云控制面」与「数据面」分开，同一套校验逻�
 | 后端 | 用途 | 临时实例是什么 |
 | --- | --- | --- |
 | `sqlite`（默认） | 零依赖离线复跑（不是主证据） | `var/restore/instances/<name>/instance.db` |
-| `postgres` | **主证据**：真 PostgreSQL 16 | 同一实例上的独立数据库 `restore_drill_<env>_<name>` |
+| `postgres` | **主证据**：真 PostgreSQL 16 物理 PITR | 新 data 目录 + 新端口，`pg_basebackup` 副本 + 归档 WAL 回放 |
 | `cloud` | **接口占位**，无数据面 | 仅生成计划与资源描述，需 `--allow-simulated` |
 
 选择方式：`--backend postgres`，或环境变量 `RESTORE_BACKEND`。
 
-**恢复机制（照实写）**：两个本地后端都用「基础备份 + 变更日志回放到目标时间点」来物化实例
-（`rlib/replay.py` 的 `materialize()`：先 `load_base()` 灌基础备份，再 `replay()` 逐条应用目标时间点之前的变更），
-这是**逻辑回放**，不是 WAL redo。要换成 WAL 级 PITR，只需替换 provider，不用改演练流程、
-校验器和手册，接入清单见下一节。
+**恢复机制（照实写）**：`postgres` 后端走**原生物理 PITR**——`pg_basebackup -X stream` 拍源集群，
+把副本放进新 data 目录，写 `restore_command`（从 `RESTORE_PG_ARCHIVE_DIR` 取归档 WAL）、
+`recovery_target_time`、`recovery_target_action = promote` 后在新端口启动；服务器回放到目标
+时间点、promote，再接受一致性校验。源集群只读不写。实现见 `rlib/providers/local_pg.py` 的
+`_provision()` 与 `rlib/pgcluster.py`。
+
+`sqlite` 后端没有 WAL，仍用「基础备份 + 变更日志回放」（`rlib/replay.py` 的 `materialize()`），
+只用于无 PostgreSQL 环境的离线复跑；云后端仍是控制面契约，见「诚实声明」。
 删除临时库时脚本会先看服务器版本：13 及以上用 `DROP DATABASE ... WITH (FORCE)`，
 更老的服务器先 `pg_terminate_backend` 再普通 `DROP`（10.x 没有 `WITH (FORCE)`）。
 
-## WAL 级 PITR 接入清单（本仓库未启用）
+## WAL 级 PITR（`postgres` 后端已启用）
 
-本仓库实跑的是「基础备份 + 变更日志回放」，不是 WAL redo；下面是把它换成真 WAL 恢复的
-最小改动面，代码里已留钩子（`Provider.supports_wal_recovery()` 默认返回 `False`）：
+`postgres` 后端已实跑物理 WAL 恢复：`Provider.supports_wal_recovery()` 返回 `True`，
+`manifest_kind()` 为 `pg_basebackup`，`create()` 通过 `_provision()` 复制基础备份并等待 promote。
+下表保留云后端仍待接入的改动面：
 
 | 位置 | 现在做什么 | 换成 WAL 恢复时改成 |
 | --- | --- | --- |
-| `ops/restore/rlib/providers/local_pg.py` `_create_backend()` | `CREATE DATABASE ... TEMPLATE template0` | `pg_basebackup -D <数据目录>`，写 `restore_command` 与 `recovery_target_time = '<目标时间点>'`（PG12+ 用 `recovery.signal`），再启动该数据目录 |
-| `ops/restore/rlib/providers/base.py` `create()` | 建库后 `materialize()` 回放变更 | 数据目录已由 WAL 恢复到目标时间点，跳过 `materialize()`，只写 `meta.json` 与白名单 |
-| `ops/restore/rlib/providers/base.py` `supports_wal_recovery()` | 返回 `False` | 返回 `True`，演练记录里就会写「WAL 恢复」而不是「变更回放」 |
+| `ops/restore/rlib/providers/local_pg.py` `_provision()` | 复制基础备份、写 `restore_command`/`recovery_target_time`、promote（已启用） | 云后端换成托管服务的按时间点恢复接口 |
+| `ops/restore/rlib/providers/base.py` `create()` | 物理备份走 `_provision()`，逻辑后端仍 `materialize()` | 云后端返回托管恢复结果，跳过本地 `materialize()` |
+| `ops/restore/rlib/providers/base.py` `supports_wal_recovery()` | `postgres` 返回 `True`，默认 `False` | 云后端同样返回 `True`，记录写「WAL 恢复」 |
 | `ops/restore/rlib/providers/cloud_stub.py` `_create_backend()` | 只记一条 `rds:RestoreDBInstanceToPointInTime` 调用记录 | 真正调托管服务的按时间点恢复接口（该接口本身即 WAL/PITR 恢复） |
 | `_delete_backend()` / `delete_command()` | 删库 / 打印删除命令 | 删实例 / 打印托管服务的删除命令 |
 
-为什么本次没启用：本机没有云控制面凭据与 API，也没有 PostgreSQL 16 的服务端二进制
-（只有 10.7 的 `pg_dump`/`pg_restore` 客户端），`pg_basebackup` + WAL 归档链路无处落。
-演练脚本、校验器、白名单断言、手册与证据格式都不随机制变化。
+本地已验证：`scripts/pg_native_drill.py` 用 PG16 的 `pg_basebackup` + 归档 WAL + `recovery_target_time`
+跑通整条链（主台账见 `docs/evidence/drill-record.md`）。云控制面仍无凭据与 API，故云后端只留契约。
 
 ## 诚实声明（mock 面）
 
 * 云厂商 API 在本单环境不可达。`ops/restore/rlib/providers/cloud_stub.py` 只是
   控制面**接口契约**（创建/删除/白名单/脱敏连接串），不会真的调用云 API，
   且没有数据面：对它跑一致性校验会直接报 `backend_error`。
-* 本次实测走的是 `sqlite`（默认）与真实 `postgres` 16.16 两个后端，
+* 本次实测走的是 `sqlite`（默认）与真实 `postgres` 16.4 两个后端，
   两者用同一份 Python 校验代码、同一份 `tables.yml`。
 * **主证据是真 PostgreSQL 16 上的演练**（`docs/evidence/20-*`~`23-*`、`28-*`~`29-*`）；
   `sqlite` 只是给「没有 PostgreSQL 的机器」复跑同一套校验口径用，不是主证据。
-* 恢复机制是「基础备份 + 变更日志回放」（逻辑回放），不是 WAL redo；WAL 接入清单见上一节。
+* `postgres` 是原生 WAL PITR；`sqlite` 是逻辑回放（仅离线复跑），云后端只有控制面契约。
 * 对象存储同样是本地替身：`backups/bucket/` 代替 backups 桶，
   `logical_restore.py` 从该目录取 `<日期>` 的对象；换成真实对象存储时只替换取对象那一步。
 * 数据集是虚构的（`make_demo_data.py`，固定随机种子），不含任何真实用户数据。

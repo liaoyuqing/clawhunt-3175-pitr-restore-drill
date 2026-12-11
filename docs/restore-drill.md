@@ -49,11 +49,13 @@
 
 ### 3.1 恢复机制（照实写，不是 WAL）
 
-本地后端用「基础备份 + 变更日志回放到目标时间点」物化实例：`rlib/replay.py` 先
-`load_base()` 灌基础备份，再 `replay()` 逐条应用目标时间点之前的 insert/update/delete。
-这是**逻辑回放**，不是 WAL redo；WAL 级 PITR 的接入点是 provider 层
-（`providers/local_pg.py` 的 `_create_backend` 改为 `pg_basebackup` + `recovery_target_time`，
-并让 `supports_wal_recovery()` 返回 `True`），演练脚本、校验器与证据格式不变。
+PostgreSQL 后端是**原生物理 PITR**：`base_backup.py` 用 `pg_basebackup -X stream` 拍源集群，
+恢复时把基础备份复制到新的 data 目录，写 `restore_command`（从归档目录取 WAL）、
+`recovery_target_time`、`recovery_target_action = promote` 后启动；服务器回放到目标时间点、
+promote、再接受校验连接。源集群只被读取，恢复全程在另一个 data 目录和端口上进行。
+
+SQLite 后端没有 WAL，仍用「基础备份 + 变更日志回放」物化实例（`rlib/replay.py`），
+只用于无 PostgreSQL 环境的离线复跑；正文与记录都以 PostgreSQL 16 原生演练为主证据。
 
 ## 4. RTO 的判定
 
@@ -61,7 +63,9 @@
 - **计时终点**：步骤 5 输出 `VERDICT: PASS`。
 - **判据**：终点 − 起点 ≤ 2 小时。超时视为演练不通过，需写复盘。
 - 参考量级：本次 test 环境 8 张表 / 1227 行审计日志，恢复 0.927 秒、
-  校验 0.175 秒，全流程（含人工确认）约 3 分钟；PostgreSQL 16 上恢复 4.508 秒。
+  校验 0.175 秒，全流程（含人工确认）约 3 分钟。PostgreSQL 16 原生 PITR 实测：
+  恢复脚本内 9.047 秒（复制 6.031 + 启动 2.141 + promote 0.875），进程端到端 12.369 秒，
+  校验 2.123 秒；详见 `docs/evidence/drill-record.md` 的主表。
 
 ## 5. 一致性校验怎么判
 

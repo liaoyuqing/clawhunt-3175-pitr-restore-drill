@@ -587,6 +587,77 @@ def test_quickstart_self_contained_sample():
     assert lines[0] == (
         "QUICKSTART source_rows=8 snapshot_ok=1 verdict_pass=PASS"
         " verdict_fail=FAIL failed_table=audit_events cleanup=1")
+
+
+# -- 9. native WAL PITR building blocks ----------------------------------
+def test_native_manifest_selects_only_physical_backups(tmp_path):
+    """load_manifest(kind='pg_basebackup') ignores logical backups and reports mismatches."""
+    from rlib.backup import load_manifest, manifest_kind
+    logical = tmp_path / "base-00000000000000Z"
+    logical.mkdir()
+    (logical / "manifest.json").write_text(json.dumps({
+        "base_id": logical.name, "base_time": iso_utc(utc_now()),
+        "tables": {}, "kind": "logical",
+    }), encoding="utf-8")
+    physical = tmp_path / "base-00000000000001Z"
+    (physical / "data").mkdir(parents=True)
+    (physical / "manifest.json").write_text(json.dumps({
+        "base_id": physical.name, "base_time": iso_utc(utc_now()),
+        "tables": {}, "kind": "pg_basebackup", "data_dir": "data",
+        "source_db": "restore_drill_test_source",
+    }), encoding="utf-8")
+    manifest = load_manifest(tmp_path, kind="pg_basebackup")
+    assert manifest.base_id == physical.name
+    assert manifest.kind == "pg_basebackup"
+    assert manifest.data_dir == "data"
+    assert manifest.source_db == "restore_drill_test_source"
+    assert manifest_kind(logical) == "logical"
+    with pytest.raises(BackendError):
+        load_manifest(tmp_path, base_id=logical.name, kind="pg_basebackup")
+
+
+def test_native_recovery_config_is_absolute_and_promotes(tmp_path):
+    """restore_command must be absolute and double its backslashes for postgresql.conf."""
+    from rlib.providers.local_pg import LocalPgProvider
+    settings = load_settings(env="test", backend="postgres")
+    provider = LocalPgProvider(settings)
+    data = tmp_path / "data"
+    data.mkdir()
+    archive = tmp_path / "wal archive"
+    archive.mkdir()
+    target = utc_now()
+    provider._write_recovery_config(data, 5544, target, str(archive))
+    text = (data / "postgresql.auto.conf").read_text(encoding="utf-8")
+    assert "port = 5544" in text
+    assert "restore_command = '" in text
+    assert "\\\\" in text  # doubled separators survive the config parser
+    assert "%f" in text
+    assert "recovery_target_time = '" in text
+    assert "recovery_target_action = 'promote'" in text
+    assert (data / "recovery.signal").exists()
+    from rlib.pgcluster import restore_command
+    command = restore_command(str(archive), data)
+    assert str(archive.resolve()) in command
+    assert command.index("%f") < command.index("pg_wal")
+
+
+@pytest.mark.skipif(not (os.environ.get("RESTORE_PG_ARCHIVE_DIR")
+                        and os.environ.get("RESTORE_PG_BIN_DIR")),
+                    reason="native WAL PITR needs a PostgreSQL 16 source: set "
+                           "RESTORE_PG_ARCHIVE_DIR and RESTORE_PG_BIN_DIR, then run "
+                           "scripts/pg_native_drill.py")
+def test_native_wal_pitr_drill(tmp_path):
+    """Full physical PITR when a live PG16 source and WAL archive are provided."""
+    script = ROOT / "scripts" / "pg_native_drill.py"
+    env = dict(os.environ)
+    env.setdefault("RESTORE_PG_WORK", str(tmp_path / "native"))
+    proc = subprocess.run([sys.executable, str(script)], cwd=str(ROOT), env=env,
+                          capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=900)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "NATIVE_DRILL: PASS" in proc.stdout
+    assert "total=" in proc.stdout
+
     assert lines[1] == "QUICKSTART_EXIT=0"
 
 

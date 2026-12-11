@@ -1,0 +1,7 @@
+$ python scripts/pg_native_stop.py --work var/drill/native --port 5433
+
+SOURCE_WAS_RUNNING: 1
+SOURCE_STOPPED: 1
+
+ELAPSED_SECONDS=3.52
+EXIT=0

@@ -73,6 +73,9 @@ def load_settings(*, backend: str | None = None, env: str | None = None,
             "password": env_vars.get("RESTORE_PG_PASSWORD", ""),
             "admin_db": env_vars.get("RESTORE_PG_ADMIN_DB", "postgres"),
             "db_prefix": env_vars.get("RESTORE_PG_DB_PREFIX", "restore_drill_"),
+            "archive_dir": env_vars.get("RESTORE_PG_ARCHIVE_DIR", ""),
+            "source_db": env_vars.get("RESTORE_PG_SOURCE_DB", ""),
+            "bin_dir": env_vars.get("RESTORE_PG_BIN_DIR", ""),
         },
     )
     return settings

@@ -1,31 +1,60 @@
-"""PostgreSQL provider: a temporary instance is one dedicated database.
+"""PostgreSQL provider: physical PITR for drill targets, database mode elsewhere.
 
-A managed service hands you a new instance; locally the closest equivalent is
-``CREATE DATABASE ... TEMPLATE template0`` on the same server, which gives an
-isolated, empty database that the replay engine fills. The source database is
-never written to.
+The point-in-time path is a real PostgreSQL recovery, not a replay:
+
+  * ``pg_basebackup -X stream`` takes a physical base copy of the source
+    cluster (the source is only read, never written);
+  * the target instance is that copy in a new data directory, started on a new
+    port with ``restore_command`` pointing at the WAL archive,
+    ``recovery_target_time`` set to the requested instant and
+    ``recovery_target_action = promote``;
+  * the server replays archived WAL until the target, promotes, and accepts
+    read-only verification.
+
+The ``database`` mode (``CREATE DATABASE`` on the source server) remains for
+logical restores of a sql/pg_dump object: that path restores a dump, so it does
+not pretend to be WAL recovery.
 """
 
 from __future__ import annotations
 
-from ..adapters import PgAdapter
-from ..errors import BackendError
+import shutil
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from ..adapters import PgAdapter, quote_ident
+from ..config import Settings
+from ..errors import BackendError, UsageError
+from ..fsutil import remove_tree
+from ..pgcluster import PgCluster, free_port, restore_command
+from ..timeutil import iso_utc
 from .base import Provider
+
+PG_HOST_LOCAL = "127.0.0.1"
 
 
 class LocalPgProvider(Provider):
     backend = "postgres"
 
-    # -- connection helpers ----------------------------------------------
-    def conn_kwargs(self, dbname: str | None = None) -> dict:
+    def __init__(self, settings: Settings):
+        super().__init__(settings)
+        self._ports = {}
+        self._pending_meta = {}
+
+    # -- environment driven connection details ----------------------------
+    def conn_kwargs(self, dbname: str | None = None, *, port=None, host=None) -> dict:
         pg = self.settings.pg
         if not pg.get("host"):
-            raise BackendError("RESTORE_PG_HOST is not set; the postgres backend reads its endpoint from the environment")
+            raise BackendError(
+                "RESTORE_PG_HOST is not set; the postgres backend reads its "
+                "endpoint from the environment",
+            )
         if not pg.get("password"):
             raise BackendError("RESTORE_PG_PASSWORD is not set; credentials are environment-only")
         return {
-            "host": pg["host"],
-            "port": int(pg.get("port") or 5432),
+            "host": host or pg["host"],
+            "port": int(port or pg.get("port") or 5432),
             "user": pg.get("user") or "postgres",
             "password": pg["password"],
             "dbname": dbname or pg.get("admin_db") or "postgres",
@@ -37,6 +66,12 @@ class LocalPgProvider(Provider):
         raw = prefix + self.settings.env + "_" + name.replace("-", "_")
         return raw[:63]
 
+    def source_db_name(self, instance: str = "source") -> str:
+        override = (self.settings.pg.get("source_db") or "").strip()
+        if override and instance == "source":
+            return override
+        return self.db_name(instance)
+
     def _connect(self, dbname: str | None = None):
         try:
             import psycopg
@@ -44,39 +79,116 @@ class LocalPgProvider(Provider):
             raise BackendError("psycopg 3 is required for the postgres backend") from exc
         return psycopg.connect(**self.conn_kwargs(dbname))
 
+    def _archive_dir(self) -> str:
+        value = (self.settings.pg.get("archive_dir") or "").strip()
+        if not value:
+            raise UsageError(
+                "native PITR needs RESTORE_PG_ARCHIVE_DIR: the WAL archive the "
+                "restore_command reads. Point it at the directory the source "
+                "cluster archives WAL into.",
+            )
+        if not Path(value).is_dir():
+            raise BackendError("WAL archive directory not found: " + value)
+        return value
+
+    # -- instance registry ------------------------------------------------
+    def _meta_path(self, name: str) -> Path:
+        return self._instance_dir(name) / "meta.json"
+
+    def _read_meta(self, name: str) -> dict:
+        import json
+        path = self._meta_path(name)
+        if not path.exists():
+            return {}
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _mode(self, name: str) -> str:
+        return str(self._read_meta(name).get("mode") or "database")
+
     # -- provider contract ------------------------------------------------
+    def manifest_kind(self) -> str:
+        return "pg_basebackup"
+
+    def supports_wal_recovery(self) -> bool:
+        return True
+
     def exists(self, name: str) -> bool:
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute("SELECT 1 FROM pg_database WHERE datname = %s",
-                            (self.db_name(name),))
-                return cur.fetchone() is not None
+        """True when the instance owns a registry entry (no server round trip)."""
+        meta = self._read_meta(name)
+        if meta:
+            mode = str(meta.get("mode") or "database")
+            if mode == "physical":
+                return (self._instance_dir(name) / "data").exists()
+            return True
+        # a database created without a registry file still counts as present
+        # when the server answers
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT 1 FROM pg_database WHERE datname = %s",
+                                (self.db_name(name),))
+                    return cur.fetchone() is not None
+        except BackendError:
+            return False
 
     def adapter(self, name: str, *, readonly: bool = True):
+        meta = self._read_meta(name)
+        if str(meta.get("mode") or "") == "physical":
+            port = meta.get("port")
+            if not port:
+                raise BackendError("physical instance has no recorded port: " + name)
+            dbname = meta.get("dbname") or self.source_db_name("source")
+            return PgAdapter(self.conn_kwargs(dbname, port=port, host=PG_HOST_LOCAL),
+                             readonly=readonly)
         return PgAdapter(self.conn_kwargs(self.db_name(name)), readonly=readonly)
 
     def dsn_masked(self, name: str) -> str:
         pg = self.settings.pg
-        return ("postgresql://" + str(pg.get("user") or "postgres") + ":***@<pg-host>:"
+        meta = self._read_meta(name)
+        user = str(pg.get("user") or "postgres")
+        if str(meta.get("mode") or "") == "physical":
+            port = meta.get("port") or self._ports.get(name) or 0
+            dbname = meta.get("dbname") or self.source_db_name("source")
+            return ("postgresql://" + user + ":***@<drill-host>:" + str(port)
+                    + "/" + dbname)
+        return ("postgresql://" + user + ":***@<pg-host>:"
                 + str(pg.get("port") or 5432) + "/" + self.db_name(name))
 
     def delete_command(self, name: str) -> str:
-        return ("bash ops/restore/delete_instance.sh --backend postgres --env " + self.settings.env
-                + " --instance " + name
-                + "    # DROP DATABASE IF EXISTS \"" + self.db_name(name) + "\" WITH (FORCE)")
+        meta = self._read_meta(name)
+        if str(meta.get("mode") or "") == "physical":
+            data = self._instance_dir(name) / "data"
+            return ("pg_ctl -D " + str(data) + " -m fast stop; rm -rf "
+                    + str(self._instance_dir(name)))
+        return ("bash ops/restore/delete_instance.sh --backend postgres --env "
+                + self.settings.env + " --instance " + name
+                + "    # DROP DATABASE IF EXISTS \"" + self.db_name(name)
+                + "\" WITH (FORCE)")
 
     def _create_backend(self, name: str) -> None:
         target = self.db_name(name)
         with self._connect() as conn:
             conn.autocommit = True
             with conn.cursor() as cur:
-                cur.execute('CREATE DATABASE "' + target + '" TEMPLATE template0')
+                cur.execute("CREATE DATABASE " + quote_ident(target) + " TEMPLATE template0")
 
     def _server_version(self, cur) -> int:
         cur.execute("SHOW server_version_num")
         return int(cur.fetchone()[0])
 
     def _delete_backend(self, name: str) -> None:
+        mode = self._mode(name)
+        if mode == "physical":
+            meta = self._read_meta(name)
+            data = self._instance_dir(name) / "data"
+            if data.exists() and meta.get("port"):
+                cluster = PgCluster(data, port=int(meta["port"]))
+                cluster.stop()
+            remove_tree(self._instance_dir(name))
+            return
         target = self.db_name(name)
         # DROP DATABASE ... WITH (FORCE) only exists from PostgreSQL 13 on;
         # older servers need the connections closed first, then a plain DROP.
@@ -84,9 +196,105 @@ class LocalPgProvider(Provider):
             conn.autocommit = True
             with conn.cursor() as cur:
                 version = self._server_version(cur)
+                safe = quote_ident(target)
                 if version >= 130000:
-                    cur.execute('DROP DATABASE IF EXISTS "' + target + '" WITH (FORCE)')
+                    cur.execute("DROP DATABASE IF EXISTS " + safe + " WITH (FORCE)")
+                    remove_tree(self._instance_dir(name))
                     return
                 cur.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
                             " WHERE datname = %s AND pid <> pg_backend_pid()", (target,))
-                cur.execute('DROP DATABASE IF EXISTS "' + target + '"')
+                cur.execute("DROP DATABASE IF EXISTS " + safe)
+        remove_tree(self._instance_dir(name))
+
+    # -- native physical PITR --------------------------------------------
+    def _provision(self, name: str, target, manifest) -> dict:
+        """Copy the base backup and replay archived WAL to ``target``.
+
+        ``base.Provider.create`` calls this instead of the generic replay, so
+        the drill target is a real second PostgreSQL cluster: new data
+        directory, new port, recovery_target_time, promote.
+        """
+        if not manifest.data_dir:
+            raise BackendError("base backup manifest has no data_dir")
+        archive = self._archive_dir()
+        folder = self._instance_dir(name)
+        data = folder / "data"
+        if data.exists():
+            raise BackendError("target data directory already exists: " + str(data))
+        folder.mkdir(parents=True, exist_ok=True)
+        source_data = Path(manifest.root) / manifest.data_dir
+        if not source_data.exists():
+            raise BackendError("base backup data directory not found: " + str(source_data))
+
+        port = self._next_port()
+        started = time.monotonic()
+        shutil.copytree(str(source_data), str(data))
+        copy_seconds = round(time.monotonic() - started, 3)
+        if (data / "standby.signal").exists():
+            (data / "standby.signal").unlink()
+        self._write_recovery_config(data, port, target, archive)
+        log = folder / "recovery.log"
+        cluster = PgCluster(data, port=port, log_path=log)
+        start_seconds = cluster.start(timeout=300)
+        # pg_ctl -w returns as soon as hot_standby accepts connections, which
+        # can be before WAL replay reaches the target; wait for promotion so
+        # the reported replay time covers the whole recovery.
+        promote_seconds = cluster.wait_promoted(timeout=300)
+        replay_seconds = round(start_seconds + promote_seconds, 3)
+        in_recovery = cluster.scalar("SELECT pg_is_in_recovery()")
+        if in_recovery not in ("f", "false"):
+            raise BackendError("recovery did not promote (pg_is_in_recovery="
+                               + str(in_recovery) + "); see recovery.log")
+        timings = {
+            "mode": "native_wal",
+            "mechanism": "base backup + archived WAL replay to recovery_target_time",
+            "base_id": manifest.base_id,
+            "target_time": iso_utc(target),
+            "copy_seconds": copy_seconds,
+            "start_seconds": start_seconds,
+            "promote_wait_seconds": promote_seconds,
+            "replay_seconds": replay_seconds,
+            "total_seconds": round(copy_seconds + replay_seconds, 3),
+            "in_recovery_after_start": False,
+            "recovered_at": iso_utc(datetime.now(timezone.utc)),
+            "server_version": cluster.version,
+            "recovery_log": "recovery.log",
+            "recovery_lines": len(cluster.recovery_lines()),
+        }
+        self._ports[name] = port
+        self._pending_meta[name] = {"mode": "physical", "port": port,
+                                    "dbname": manifest.source_db or self.source_db_name("source"),
+                                    "data_dir": "data"}
+        return {"recovery": timings}
+
+    def _next_port(self) -> int:
+        used = list(self._ports.values())
+        return free_port([p for p in range(5433, 5460) if p not in used])
+
+    def _write_recovery_config(self, data: Path, port: int, target, archive: str) -> None:
+        # postgresql.conf treats backslashes as escapes, so Windows paths in
+        # restore_command are doubled here and come back as one separator.
+        command = restore_command(archive, data).replace("\\", "\\\\")
+        stamp = target.strftime("%Y-%m-%d %H:%M:%S.%f+00")
+        lines = [
+            "listen_addresses = '" + PG_HOST_LOCAL + "'",
+            "port = " + str(port),
+            "archive_mode = off",
+            "restore_command = '" + command + "'",
+            "recovery_target_time = '" + stamp + "'",
+            "recovery_target_action = 'promote'",
+            "recovery_target_timeline = 'latest'",
+            "hot_standby = 'on'",
+        ]
+        with (data / "postgresql.auto.conf").open("a", encoding="utf-8") as handle:
+            handle.write("\n# drill native point-in-time recovery\n")
+            for line in lines:
+                handle.write(line + "\n")
+        (data / "recovery.signal").write_text("", encoding="utf-8")
+
+    def _finalize(self, name: str, meta: dict, normalized) -> None:
+        pending = self._pending_meta.get(name)
+        if pending:
+            meta.update(pending)
+            self._pending_meta.pop(name, None)
+        super()._finalize(name, meta, normalized)

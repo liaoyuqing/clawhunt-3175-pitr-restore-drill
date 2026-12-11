@@ -1,7 +1,5 @@
-$ python -m pytest tests -ra
-
-...............................                                          [100%]
-31 passed in 63.85s (0:01:03)
-
-ELAPSED_SECONDS=65.933
-EXIT=0
+.........................s...s....                                       [100%]
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_drill_kit.py:533: RESTORE_PG_HOST is not set
+SKIPPED [1] tests\test_drill_kit.py:644: native WAL PITR needs a PostgreSQL 16 source: set RESTORE_PG_ARCHIVE_DIR and RESTORE_PG_BIN_DIR, then run scripts/pg_native_drill.py
+32 passed, 2 skipped in 32.81s

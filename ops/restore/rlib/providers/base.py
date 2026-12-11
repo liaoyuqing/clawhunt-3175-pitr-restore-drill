@@ -9,12 +9,13 @@ care which backend is in use:
   * delete it, and print the operator command that does the same thing
   * describe it with a masked connection string
 
-Recovery mechanism (stated plainly): the local backends materialize the
-instance from the base backup plus the change log, i.e. a logical replay up
-to the target instant -- not a WAL redo. Swapping in WAL-level PITR is a
-provider change, not a change to the drill: subclass this module and override
-create() (and _create_backend) with pg_basebackup + recovery_target_time, or
-point the cloud backend at the managed service's point-in-time restore API.
+Recovery mechanism (stated plainly): the sqlite provider, and the postgres
+provider when asked for a logical object, rebuild the instance from the base
+backup plus the change log -- a logical replay up to the target instant. A
+provider that owns a real recovery path overrides manifest_kind(),
+supports_wal_recovery() and _provision(); the postgres provider does that with
+pg_basebackup plus WAL replay through recovery_target_time, and the drill
+record states the mechanism the provider actually ran.
 """
 
 from __future__ import annotations
@@ -79,6 +80,29 @@ class Provider:
         """
         return False
 
+    def manifest_kind(self) -> str:
+        """Kind of base backup this provider consumes from the backup dir."""
+        return "logical"
+
+    def recovery_mechanism(self, target: datetime) -> str:
+        """One line describing how the instance reaches the target instant."""
+        return "replay change log up to " + iso_utc(target)
+
+    def _provision(self, name: str, target: datetime, manifest) -> dict:
+        """Build the drill instance; returns provider specific stats.
+
+        The default path is the logical replay shared by the bundled providers.
+        A provider with a real recovery path overrides this and returns
+        {"recovery": {...}} timings instead of {"replay": {...}}.
+        """
+        self._create_backend(name)
+        adapter = self.adapter(name, readonly=False)
+        try:
+            stats = materialize(adapter, manifest, target)
+        finally:
+            adapter.close()
+        return {"replay": stats}
+
     # -- point-in-time create --------------------------------------------
     def create(self, name: str, target: datetime, whitelist_cidrs=None,
                *, dry_run: bool = False, tables_cfg=None,
@@ -87,7 +111,8 @@ class Provider:
         started = time.time()
         cidrs = whitelist_cidrs or self.settings.bastion_cidrs
         normalized = assert_bastion_only(cidrs, self.settings.bastion_cidrs)
-        manifest = load_manifest(self.settings.backup_dir, base_id)
+        manifest = load_manifest(self.settings.backup_dir, base_id,
+                                   kind=self.manifest_kind())
         if tables_cfg is not None:
             require_tables_known(manifest, tables_cfg.names())
         self._require_absent(name)
@@ -114,18 +139,13 @@ class Provider:
             summary["planned_steps"] = [
                 "create " + self.backend + " instance " + name,
                 "apply base backup " + manifest.base_id,
-                "replay change log up to " + iso_utc(target),
+                self.recovery_mechanism(target),
                 "write bastion-only whitelist " + ", ".join(normalized),
             ]
             summary["duration_seconds"] = round(time.time() - started, 3)
             return summary
 
-        self._create_backend(name)
-        adapter = self.adapter(name, readonly=False)
-        try:
-            replay_stats = materialize(adapter, manifest, target)
-        finally:
-            adapter.close()
+        stats = self._provision(name, target, manifest)
 
         meta = {
             "kind": "pitr",
@@ -136,15 +156,14 @@ class Provider:
             "target_time_beijing": iso_beijing(target),
             "base_backup": manifest.base_id,
             "base_time": manifest.base_time,
-            "replay": replay_stats,
+            "recovery_mechanism": self.recovery_mechanism(target),
         }
+        meta.update(stats)
         self._finalize(name, meta, normalized)
-        summary.update({
-            "status": "created",
-            "replay": replay_stats,
-            "whitelist_file": str(self._instance_dir(name) / "whitelist.json"),
-            "duration_seconds": round(time.time() - started, 3),
-        })
+        summary.update({"status": "created",
+                        "whitelist_file": str(self._instance_dir(name) / "whitelist.json"),
+                        "duration_seconds": round(time.time() - started, 3)})
+        summary.update(stats)
         return summary
 
     # -- empty container (used by the logical restore entry point) --------

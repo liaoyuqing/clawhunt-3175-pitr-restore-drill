@@ -1,0 +1,13 @@
+$ python scripts/pg_native_source.py --work var/drill/native --port 5433
+
+SOURCE_PORT: 5433
+SOURCE_DATA: X:\var\drill\native\source\data
+WAL_ARCHIVE: X:\var\drill\native\wal
+SERVER: pg_ctl (PostgreSQL) 16.4
+SOURCE_DB: restore_drill_test_source
+SOURCE_ROWS: 1337
+BOOTSTRAP_SECONDS: 15.643
+SOURCE_STATUS: started
+
+ELAPSED_SECONDS=50.101
+EXIT=0

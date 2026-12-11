@@ -1,47 +1,44 @@
 # 时间点恢复演练记录（test 环境）
 
-本文件由 `scripts/run_evidence.py` 在真实执行后生成，时间均为北京时间。
+本文件由 `scripts/pg_native_drill.py` 的真实执行输出汇总；主证据是 PostgreSQL 16
+原生 WAL PITR，SQLite 仅作无 PG 环境的离线复跑。时间均为北京时间。
 
-## 基本信息
+## 基本信息（主演练：PostgreSQL 16 原生 PITR）
 
 | 项目 | 值 |
 | --- | --- |
-| 演练日期 | 2026-12-11 |
+| 演练日期 | 2026-12-12 |
 | 环境 | test |
-| 后端 | sqlite（本地模拟实例，云 API 由 provider 层替换） |
-| 目标时间点 | 2026-12-11T21:21:22+08:00 |
-| 目标时间点（UTC） | 2026-12-11T13:21:22Z |
-| 临时实例 | drill-132122 |
-| 基础备份 | 20261209T130000Z |
-| 回放变更数 | 58 |
-| 开始 | 2026-12-11T13:21:22Z |
-| 结束 | 2026-12-11T13:21:47Z |
-| 实际耗时（脚本内计时） | 1.676 秒 |
-| 实际耗时（含进程启动） | 2.016 秒 |
+| 后端 | PostgreSQL 16.4，物理基础备份 + 归档 WAL 回放 |
+| 目标时间点 | 2026-12-12T01:46:04.328909+08:00 |
+| 目标时间点（UTC） | 2026-12-11T17:46:04.328909Z |
+| 临时实例 | pgdrill-174610（独立 data 目录，端口 5434） |
+| 基础备份 | base-20261211T174554Z（pg_basebackup -X stream） |
+| 基础备份耗时/体积 | 4.625 秒 / 49858153 字节 / 1302 个文件 |
+| 恢复耗时（脚本内） | 9.047 秒（复制 6.031 + 启动 2.141 + 等到 promote 0.875） |
+| 恢复耗时（进程端到端） | 12.369 秒 |
 | RTO 目标 | 不超过 2 小时，本次远低于上限 |
 | 校验结果 | PASS（8/8 张表通过） |
 | 白名单 | 仅堡垒机网段 10.20.30.0/24 |
 | 失败演示 | 删除 1 行后 FAIL，指出表名 audit_events |
 
-## 执行步骤与耗时
+## 执行步骤与耗时（原生演练）
 
 | 步骤 | 命令 | 耗时 | 日志 |
 | --- | --- | --- | --- |
-| tests | `python -m pytest tests -ra` | 65.933 秒 | docs/evidence/tests.log |
-| 00-make-demo-data | `python ops/restore/make_demo_data.py --env test` | 2.871 秒 | docs/evidence/00-make-demo-data.log |
-| 01-snapshot-source | `python ops/restore/snapshot_source.py --instance source --out var/drill/snapshot.json` | 0.378 秒 | docs/evidence/01-snapshot-source.log |
-| 02-pitr-dry-run | `python ops/restore/pitr_restore.py --env test --target-time 2026-12-11T21:21:22+08:00 --new-instance-name drill-132122 --dry-run --json docs/evidence/dry-run.json` | 0.41 秒 | docs/evidence/02-pitr-dry-run.log |
-| 03-pitr-restore | `python ops/restore/pitr_restore.py --env test --target-time 2026-12-11T21:21:22+08:00 --new-instance-name drill-132122 --json docs/evidence/pitr-summary.json` | 2.015 秒 | docs/evidence/03-pitr-restore.log |
-| 04-whitelist-check | `python ops/restore/whitelist_check.py --file docs/evidence/whitelist.json` | 0.213 秒 | docs/evidence/04-whitelist-check.log |
-| 10-whitelist-screenshots | `python scripts/capture_whitelist.py --whitelist docs/evidence/whitelist.json --out-dir docs/evidence/screenshots` | 16.756 秒 | docs/evidence/10-whitelist-screenshots.log |
-| 11-key-permissions | `python scripts/check_key_file.py` | 0.496 秒 | docs/evidence/11-key-permissions.log |
-| verify-pass | `python ops/restore/verify_restore.py --snapshot var/drill/snapshot.json --instance drill-132122 --out-json docs/evidence/verify-pass.json --out-md docs/evidence/verify-pass.md` | 0.261 秒 | docs/evidence/verify-pass.log |
-| 05-break-data | `python ops/restore/drill_break.py --instance drill-132122 --table audit_events --mode delete-row` | 0.288 秒 | docs/evidence/05-break-data.log |
-| verify-fail | `python ops/restore/verify_restore.py --snapshot var/drill/snapshot.json --instance drill-132122 --out-json docs/evidence/verify-fail.json --out-md docs/evidence/verify-fail.md` | 0.293 秒 | docs/evidence/verify-fail.log |
-| 06-logical-restore | `python ops/restore/logical_restore.py --env test --date 2026-12-11 --new-instance-name logical-132122 --key-file var/drill/dump.key` | 0.377 秒 | docs/evidence/06-logical-restore.log |
-| 07-verify-logical | `python ops/restore/verify_restore.py --snapshot var/drill/snapshot.json --instance logical-132122 --out-json docs/evidence/verify-logical.json` | 0.385 秒 | docs/evidence/07-verify-logical.log |
-| 08-delete-instance | `python ops/restore/delete_instance.py --instance drill-132122` | 0.246 秒 | docs/evidence/08-delete-instance.log |
-| 09-delete-logical | `python ops/restore/delete_instance.py --instance logical-132122` | 0.272 秒 | docs/evidence/09-delete-logical.log |
+| 20-pg-source | `python scripts/pg_native_source.py --work var/drill/native --port 5433` | 50.101 秒 | docs/evidence/20-pg-source.log |
+| 21-pg-base-backup | `python ops/restore/base_backup.py --env test --backup-dir var/drill/native/backups --json docs/evidence/pg-base-backup.json` | 7.933 秒 | docs/evidence/21-pg-base-backup.log |
+| 22-pg-snapshot-source | `python ops/restore/snapshot_source.py --instance source --backend postgres --out var/drill/native/snapshot.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 2.07 秒 | docs/evidence/22-pg-snapshot-source.log |
+| 23-pg-target-and-drift | `python scripts/pg_native_drift.py --work var/drill/native --port 5433` | 6.799 秒 | docs/evidence/23-pg-target-and-drift.log |
+| 24-pg-pitr-restore | `python ops/restore/pitr_restore.py --env test --backend postgres --target-time 2026-12-12T01:46:04.328909+08:00 --new-instance-name pgdrill-174610 --json docs/evidence/pg-pitr-summary.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 12.369 秒 | docs/evidence/24-pg-pitr-restore.log |
+| 26-pg-verify | `python ops/restore/verify_restore.py --snapshot var/drill/native/snapshot.json --instance pgdrill-174610 --backend postgres --out-json docs/evidence/pg-verify.json --out-md docs/evidence/pg-verify.md --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 2.123 秒 | docs/evidence/26-pg-verify.log |
+| 27-pg-break | `python ops/restore/drill_break.py --instance pgdrill-174610 --backend postgres --table audit_events --mode delete-row --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 1.669 秒 | docs/evidence/27-pg-break.log |
+| 28-pg-verify-fail | `python ops/restore/verify_restore.py --snapshot var/drill/native/snapshot.json --instance pgdrill-174610 --backend postgres --out-json docs/evidence/pg-verify-fail.json --out-md docs/evidence/pg-verify-fail.md --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 1.816 秒 | docs/evidence/28-pg-verify-fail.log |
+| 29-pg-delete | `python ops/restore/delete_instance.py --instance pgdrill-174610 --backend postgres --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 10.613 秒 | docs/evidence/29-pg-delete.log |
+| 30-pg-stop-source | `python scripts/pg_native_stop.py --work var/drill/native --port 5433` | 3.52 秒 | docs/evidence/30-pg-stop-source.log |
+
+恢复日志摘录见 `docs/evidence/25-pg-recovery.log`（只保留 redo/recovery/promote 行，
+本机回环地址替换为 `<local>`）；机器可读汇总见 `docs/evidence/pg-native-summary.json`。
 
 ## 校验输出（PASS）
 
@@ -52,47 +49,37 @@ TABLES_FAILED: 0
 FAILED_TABLES: -
 ```
 
-逐表输出见 `docs/evidence/verify-pass.log`。
+逐表输出见 `docs/evidence/26-pg-verify.log`；`pg-verify.json` 含每张表的
+row_count、max_updated_at、head_hash 三组 expected/actual。
 
 ## 失败演示（人为删 1 行）
 
 ```
 VERDICT: FAIL
 FAILED_TABLES: audit_events
+TABLE audit_events row_count expected=1200 actual=1199 FAIL
 ```
 
-完整输出见 `docs/evidence/verify-fail.log`，其中 `TABLE audit_events row_count`
-一行给出 expected/actual/FAIL。
+完整输出见 `docs/evidence/28-pg-verify-fail.log`；删除后行数从 1200 变成 1199，
+其余 7 张表仍 PASS，证明校验不是整体误报。
 
 ## 删除临时实例
 
 ```bash
-bash ops/restore/delete_instance.sh --instance drill-132122
+bash ops/restore/delete_instance.sh --instance pgdrill-174610
 ```
 
-创建时脚本把同一条命令写进实例的 `meta.json`（`delete_command` 字段），
-演练结束后必须执行并确认实例已不存在。
+删除实测 `docs/evidence/29-pg-delete.log`：`existed=true`、`status=deleted`、`EXIT=0`；
+创建时脚本把同一条命令写进实例的 `meta.json`（`delete_command` 字段）。
 
-## 发现的问题
+## 附：SQLite 离线复跑（次要，不是主证据）
 
-1. 云 API 不可达：演练使用 provider 层的本地 PostgreSQL / SQLite 实现，
-   云侧只保留接口契约（`ops/restore/rlib/providers/cloud_stub.py`），未做真实调用。
-2. 逻辑恢复依赖本地桶镜像：`backups/bucket/` 是对象存储的本地替身，
-   真实环境需替换为对象存储下载步骤。
+无 PostgreSQL 的机器可执行 `python scripts/run_evidence.py`，同一套校验口径会跑
+`drill-132122`：恢复 1.676 秒（脚本内）/ 2.015 秒（端到端），PASS 8/8，删 1 行后
+FAIL 并点名 `audit_events`。日志见 `docs/evidence/03-pitr-restore.log`、
+`docs/evidence/verify-pass.log`、`docs/evidence/verify-fail.log`。
 
-## 附加：同一次演练在 PostgreSQL 16 上复跑
-
-| 项目 | 值 |
-| --- | --- |
-| 临时实例 | pgdrill-132147（独立数据库） |
-| 实际耗时 | 5.017 秒（脚本内 4.627 秒） |
-| 校验结果 | PASS |
-| 连接串（脱敏） | postgresql://postgres:***@<pg-host>:5433/restore_drill_test_pgdrill_132147 |
-
-日志：`docs/evidence/22-pg-pitr-restore.log`、`docs/evidence/23-pg-verify.log`。
-白名单文本：`docs/evidence/whitelist-postgres.txt`。
-
-## 附加：加密对象内层的 -Fc 归档在真实 PostgreSQL 上恢复
+## 附：加密对象内层的 -Fc 归档在真实 PostgreSQL 上恢复
 
 | 项目 | 值 |
 | --- | --- |
@@ -101,9 +88,7 @@ bash ops/restore/delete_instance.sh --instance drill-132122
 | 恢复到的临时库 | fc-logical-132204 |
 | 恢复后校验 | PASS（8/8 张表通过） |
 
-`pg_restore --list` 的原始输出见 `docs/evidence/pg-restore-list.log`，
-逐条恢复与校验见 `docs/evidence/33-fc-logical-restore.log`、
-`docs/evidence/34-fc-verify.log`。
+`pg_restore --list` 的原始输出见 `docs/evidence/pg-restore-list.log`。
 
 ## 演练记录模板（复制后填写）
 
@@ -116,18 +101,22 @@ bash ops/restore/delete_instance.sh --instance drill-132122
 | 目标时间点 | 北京时间 ISO 8601 |
 | 实际耗时 | 秒（从发起恢复到校验结束） |
 | 校验结果 | PASS / FAIL（FAIL 列出表名） |
-| 临时实例名 | drill-YYYYMMDD-HHMMSS |
+| 临时实例名 | pgdrill-YYYYMMDD-HHMMSS |
 | 删除确认 | 已删除 / 未删除 |
 | 发现的问题 | 逐条记录，附日志路径 |
 ```
 
-## 证据清单
+## 证据清单（原生演练）
 
 | 文件 | 内容 |
 | --- | --- |
-| docs/evidence/tests.log | 自动化测试 |
-| docs/evidence/verify-pass.log | 一致性校验 PASS |
-| docs/evidence/verify-fail.log | 删 1 行后的 FAIL |
-| docs/evidence/dry-run.json | --dry-run JSON 摘要 |
-| docs/evidence/whitelist.txt | 白名单文本证据 |
+| docs/evidence/20-pg-source.log | 一次性 PG16 源集群与 1337 行虚构数据 |
+| docs/evidence/21-pg-base-backup.log | pg_basebackup 物理基础备份 |
+| docs/evidence/23-pg-target-and-drift.log | 目标时间点与归档 WAL |
+| docs/evidence/24-pg-pitr-restore.log | 新 data 目录、restore_command、promote |
+| docs/evidence/25-pg-recovery.log | recovery.log 摘录 |
+| docs/evidence/26-pg-verify.log / pg-verify.json | 一致性校验 PASS |
+| docs/evidence/27-pg-break.log / 28-pg-verify-fail.log | 删 1 行 FAIL |
+| docs/evidence/29-pg-delete.log | 删除临时实例 |
+| docs/evidence/pg-native-summary.json | 机器可读汇总 |
 | docs/evidence/drill-record.md | 本文件 |

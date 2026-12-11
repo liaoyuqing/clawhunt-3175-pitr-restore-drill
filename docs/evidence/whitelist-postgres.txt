@@ -1,6 +1,6 @@
-instance: pgdrill-132147
+instance: pgdrill-174610
 backend: postgres
-generated_at: 2026-12-11T13:21:59Z
+generated_at: 2026-12-11T17:46:22Z
 policy: bastion-only
 allowed_cidrs: 10.20.30.0/24
 denied_cidrs: 0.0.0.0/0, ::/0
@@ -13,7 +13,7 @@ host    all         all         10.20.30.0/24       scram-sha-256
 
 security group:
 {
-  "security_group_name": "sg-pgdrill-132147",
+  "security_group_name": "sg-pgdrill-174610",
   "region": "cn-north-test-1",
   "policy": "bastion-only",
   "ingress": [
