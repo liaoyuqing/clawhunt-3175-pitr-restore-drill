@@ -63,6 +63,10 @@ promote、再接受校验连接。源集群只被读取，恢复全程在另一�
 SQLite 后端没有 WAL，仍用「基础备份 + 变更日志回放」物化实例（`rlib/replay.py`），
 只用于无 PostgreSQL 环境的离线复跑；正文与记录都以 PostgreSQL 16 原生演练为主证据。
 
+quickstart 与 PG 原生演练都按 `ops/restore/tables.yml` 的**全量 8 张表**建表并校验，
+`TABLES_CHECKED` 恒为 8（**不是 4 表**）。若输出 4，说明 tables.yml 没有被加载，
+不是本工具的正常行为；PASS 日志在 `docs/evidence/26-pg-verify.log`。
+
 ### 3.2 原生 AC1 一键命令与默认目录
 
 干净机器上不需要先设任何路径，直接：

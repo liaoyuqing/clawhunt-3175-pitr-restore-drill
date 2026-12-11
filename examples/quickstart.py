@@ -3,7 +3,8 @@
 
 Runs with the Python standard library plus the code in this repository: no
 PostgreSQL, no cloud account, no pre-existing var/ state. It builds a small
-SQLite source database with one row in every table listed in tables.yml,
+SQLite source database with one row in every table listed in tables.yml (all
+8 tables; source_rows=8 and TABLES_CHECKED=8, never a hard-coded 4-table list),
 captures a snapshot with the same builder the drill uses, verifies a copy
 (expected PASS), deletes one audit_events row, verifies again (expected FAIL
 naming the table), then removes every temporary directory it created.

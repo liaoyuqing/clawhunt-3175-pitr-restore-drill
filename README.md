@@ -23,6 +23,10 @@ python examples/quickstart.py
 它只 import 仓库自带的 `ops/restore/rlib`（脚本自己把 `ops/restore` 插到 `sys.path`），
 所以从仓库根执行即可：不需要 `PYTHONPATH=.`，不需要 `pip install`，也不需要先建 `var/`。
 
+`source_rows=8` 表示 `ops/restore/tables.yml` 的全量 8 张表都建表并写入，`TABLES_CHECKED`
+也恒为 8（**不是 4 表**；若看到 4 说明没有加载 tables.yml，不是本工具行为）。quickstart
+与 PG 原生演练共用同一份 tables.yml 和同一套校验口径。
+
 清理是确定性的，不是碰运气：所有 SQLite 句柄显式关闭，临时目录由
 `rlib/fsutil.py` 的 `remove_tree` 删除（Windows 上文件仍被占用时重试），
 `cleanup=1` 表示两个临时实例和临时目录都已清空。连跑 10 次的实测结果见

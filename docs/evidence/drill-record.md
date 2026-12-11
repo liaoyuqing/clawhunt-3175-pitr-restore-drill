@@ -22,6 +22,24 @@
 | 白名单 | 仅堡垒机网段 10.20.30.0/24 |
 | 失败演示 | 删除 1 行后 FAIL，指出表名 audit_events |
 
+### 恢复分段的可推导字段
+
+下表全部直接取自 `docs/evidence/pg-pitr-summary.json`，不靠人工估算：
+
+| 字段 | 实测值 | 关系 |
+| --- | --- | --- |
+| `recovery.copy_seconds` | 2.421 | 复制基础备份 |
+| `recovery.start_seconds` | 1.438 | 启动新实例到可连 |
+| `recovery.promote_wait_seconds` | 0.734 | 等到 promote 完成 |
+| `recovery.replay_seconds` | 2.172 | = 1.438 + 0.734 |
+| `recovery.total_seconds` | 4.593 | = 2.421 + 1.438 + 0.734 |
+| `duration_seconds` | 6.399 | provider 记录的端到端；日志外层 `ELAPSED_SECONDS=6.78` |
+
+`25-pg-recovery.log` 的 redo/promote 段为 05:29:21.649 到 05:29:21.935，可核对 promote
+发生在目标点 05:29:13 之后、且只回放到目标点。旧轮次把 24 号进程端到端的 12.369 秒
+当成“全链”是错误口径（它不含备份/校验/清理）；本轮全链墙钟 43.46 秒，分段与全链
+不要混用。
+
 ### 演练实测与生产 RTO 的关系
 
 4.593 秒 = 复制 base backup 2.421 秒 + 启动/回放至 promote 2.172 秒（启动 1.438 秒与 promote 0.734 秒都包含在 2.172 内）；进程端到端 6.78 秒（provider 记 6.399 秒），其余约 2.19 秒是进程与 provider 收尾开销。它**不含**审批、从备份库取回、目标实例/网络准备、DNS/连接切换、业务验收，也不含单独的 1.081 秒一致性校验。生产 RTO ≤2 小时按下列预算表计时，不能拿 4.593 秒直接对比：
