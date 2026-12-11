@@ -1,22 +1,22 @@
 # Restore consistency report
 
 - verdict: **PASS**
-- generated_at: 2026-12-11T21:29:23Z
-- target_instance: pgdrill-212915 (postgres)
-- snapshot_id: 33bf2da045644ea0
-- snapshot_captured_at: 2026-12-11T21:29:12Z
+- generated_at: 2026-12-11T23:06:57Z
+- target_instance: pgdrill-230655 (postgres)
+- snapshot_id: 641da02300a6496d
+- snapshot_captured_at: 2026-12-11T23:06:56Z
 - snapshot_source: source
 - tables_checked: 8 (passed 8, failed 0)
 
 | table | rows exp/act | max updated_at exp/act | head hash exp/act | status |
 | --- | --- | --- | --- | --- |
-| orgs | 6 / 6 | 2026-11-11T15:29:05Z / 2026-11-11T15:29:05Z | sha256:da22334cc35... / sha256:da22334cc35... | **PASS** |
-| sites | 8 / 8 | 2026-11-21T17:29:05Z / 2026-11-21T17:29:05Z | sha256:75107c52764... / sha256:75107c52764... | **PASS** |
-| members | 40 / 40 | 2026-12-01T19:29:05Z / 2026-12-01T19:29:05Z | sha256:8c1667180bd... / sha256:8c1667180bd... | **PASS** |
-| resources | 25 / 25 | 2026-12-03T19:29:05Z / 2026-12-03T19:29:05Z | sha256:2e8fc71d5ff... / sha256:2e8fc71d5ff... | **PASS** |
-| deals | 30 / 30 | 2026-12-05T19:29:05Z / 2026-12-05T19:29:05Z | sha256:85e8c887f02... / sha256:85e8c887f02... | **PASS** |
-| knowledge_docs | 20 / 20 | 2026-12-06T19:29:05Z / 2026-12-06T19:29:05Z | sha256:2c2bf63dbbc... / sha256:2c2bf63dbbc... | **PASS** |
-| audit_events | 1200 / 1200 | 2026-12-07T19:29:05Z / 2026-12-07T19:29:05Z | sha256:9b11866ce1c... / sha256:9b11866ce1c... | **PASS** |
-| ai_tools | 8 / 8 | 2026-12-08T17:29:05Z / 2026-12-08T17:29:05Z | sha256:c3ea992982a... / sha256:c3ea992982a... | **PASS** |
+| orgs | 6 / 6 | 2026-11-09T19:00:00Z / 2026-11-09T19:00:00Z | sha256:5998da3e375... / sha256:5998da3e375... | **PASS** |
+| sites | 8 / 8 | 2026-11-19T21:00:00Z / 2026-11-19T21:00:00Z | sha256:f8bc62ac8c5... / sha256:f8bc62ac8c5... | **PASS** |
+| members | 52 / 52 | 2026-12-11T22:27:37Z / 2026-12-11T22:27:37Z | sha256:d3a31ffba85... / sha256:d3a31ffba85... | **PASS** |
+| resources | 25 / 25 | 2026-12-11T22:12:44Z / 2026-12-11T22:12:44Z | sha256:33d7d4bd1cb... / sha256:33d7d4bd1cb... | **PASS** |
+| deals | 30 / 30 | 2026-12-11T20:32:31Z / 2026-12-11T20:32:31Z | sha256:9c33bde4556... / sha256:9c33bde4556... | **PASS** |
+| knowledge_docs | 20 / 20 | 2026-12-04T23:00:00Z / 2026-12-04T23:00:00Z | sha256:281b53237cd... / sha256:281b53237cd... | **PASS** |
+| audit_events | 1227 / 1227 | 2026-12-11T19:05:07Z / 2026-12-11T19:05:07Z | sha256:f6f9c727535... / sha256:f6f9c727535... | **PASS** |
+| ai_tools | 8 / 8 | 2026-12-06T21:00:00Z / 2026-12-06T21:00:00Z | sha256:daf53b2c070... / sha256:daf53b2c070... | **PASS** |
 
 Failed tables: none

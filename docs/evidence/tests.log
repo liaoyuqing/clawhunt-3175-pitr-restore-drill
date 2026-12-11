@@ -1,9 +1,9 @@
 $ python -m pytest tests -ra
 
-.......................................s......                           [100%]
+.......................................s.......                          [100%]
 =========================== short test summary info ===========================
 SKIPPED [1] tests\test_drill_kit.py:837: native WAL PITR needs a PostgreSQL 16 source: set RESTORE_PG_ARCHIVE_DIR and RESTORE_PG_BIN_DIR, then run scripts/pg_native_drill.py
-45 passed, 1 skipped in 20.39s
+46 passed, 1 skipped in 10.05s
 
-ELAPSED_SECONDS=21.185
+ELAPSED_SECONDS=10.453
 EXIT=0

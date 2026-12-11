@@ -854,6 +854,21 @@ def test_native_wal_pitr_drill(tmp_path):
     assert lines[1] == "QUICKSTART_EXIT=0"
 
 
+def test_quickstart_without_tables_yml_uses_builtin(monkeypatch, tmp_path):
+    """The sample must not fail when tables.yml is absent.
+
+    It should use rlib.tables.builtin_tables (the same 8 tables) and require
+    only the Python standard library; no PyYAML and no repository config file.
+    """
+    module = _load_quickstart_module()
+    missing = tmp_path / "missing-tables.yml"
+    monkeypatch.setattr(module, "DEFAULT_TABLES_FILE", missing)
+    # verify_restore imports the same constant; point it at the missing path too.
+    monkeypatch.setattr(module.verify_restore, "DEFAULT_TABLES_FILE", missing)
+    assert not missing.exists()
+    assert module.main() == 0
+
+
 def _load_quickstart_module():
     """Import examples/quickstart.py as a module so its helpers can be tested."""
     import importlib.util

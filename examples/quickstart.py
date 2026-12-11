@@ -3,8 +3,9 @@
 
 Runs with the Python standard library plus the code in this repository: no
 PostgreSQL, no cloud account, no pre-existing var/ state. It builds a small
-SQLite source database with one row in every table listed in tables.yml (all
-8 tables; source_rows=8 and TABLES_CHECKED=8, never a hard-coded 4-table list),
+SQLite source database with one row in every table listed in tables.yml, or
+in rlib's built-in copy of the same 8 tables when tables.yml is absent
+(source_rows=8 and TABLES_CHECKED=8, never a hard-coded 4-table list),
 captures a snapshot with the same builder the drill uses, verifies a copy
 (expected PASS), deletes one audit_events row, verifies again (expected FAIL
 naming the table), then removes every temporary directory it created.
@@ -42,7 +43,7 @@ from rlib.config import load_settings  # noqa: E402
 from rlib.fsutil import release_handles, remove_tree  # noqa: E402
 from rlib.providers import get_provider  # noqa: E402
 from rlib.snapshot import build_snapshot  # noqa: E402
-from rlib.tables import load_tables  # noqa: E402
+from rlib.tables import DEFAULT_TABLES_FILE, builtin_tables, load_tables  # noqa: E402
 
 SOURCE = "source"
 RESTORED = "restored"
@@ -101,6 +102,7 @@ def run_verify(snapshot_path: Path, state_dir: Path) -> tuple:
             "--instance", RESTORED,
             "--backend", "sqlite",
             "--state-dir", str(state_dir),
+            "--builtin-tables",
         ])
     lines = [line.strip() for line in buffer.getvalue().splitlines() if line.strip()]
     verdict = "-"
@@ -115,7 +117,10 @@ def run_verify(snapshot_path: Path, state_dir: Path) -> tuple:
 
 def main() -> int:
     started = time.time()
-    tables_cfg = load_tables()
+    # tables.yml is optional for this sample: when absent, use the built-in
+    # eight-table list so quickstart needs only the Python standard library
+    # (no PyYAML, no config file). If the file exists, it wins.
+    tables_cfg = load_tables() if DEFAULT_TABLES_FILE.exists() else builtin_tables()
     specs = tables_cfg.tables
     rows = 0
     snapshot_ok = 0

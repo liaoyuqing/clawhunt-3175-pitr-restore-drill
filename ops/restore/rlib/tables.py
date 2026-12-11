@@ -6,13 +6,13 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import yaml
-
 from .errors import UsageError
 
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
 CHECKS = ("row_count", "max_updated_at", "head_hash")
 DEFAULT_TABLES_FILE = Path(__file__).resolve().parents[1] / "tables.yml"
+DEFAULT_TABLE_NAMES = ("orgs", "sites", "members", "resources", "deals",
+                       "knowledge_docs", "audit_events", "ai_tools")
 
 
 def _identifier(value, what: str) -> str:
@@ -46,11 +46,27 @@ class TablesConfig:
         return None
 
 
+def builtin_tables(*, head_rows: int = 1000) -> TablesConfig:
+    """The same eight tables as the shipped tables.yml, without reading a file.
+
+    Used by examples/quickstart.py when tables.yml is absent: the sample must
+    run with only the Python standard library, no PyYAML and no repository
+    config file. Production paths still call load_tables().
+    """
+    specs = [TableSpec(name=name, head_rows=int(head_rows))
+             for name in DEFAULT_TABLE_NAMES]
+    return TablesConfig(tables=specs, path=None)
+
+
 def load_tables(path=None, *, head_rows_override: int | None = None) -> TablesConfig:
     """Read and validate ``tables.yml``."""
     target = Path(path) if path else DEFAULT_TABLES_FILE
     if not target.exists():
         raise UsageError(f"tables file not found: {target}")
+    # Imported lazily so importing rlib.tables (and the zero-prerequisite
+    # quickstart when it uses builtin_tables) does not require PyYAML.
+    import yaml
+
     try:
         raw = yaml.safe_load(target.read_text(encoding="utf-8")) or {}
     except yaml.YAMLError as exc:

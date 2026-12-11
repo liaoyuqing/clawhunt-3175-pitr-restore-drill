@@ -15,8 +15,8 @@
 | 临时实例 | pgdrill-212915（独立 data 目录） |
 | 基础备份 | base-20261211T212907Z（pg_basebackup -X stream） |
 | 基础备份耗时/体积 | 2.75 秒 / 49858153 字节 / 1302 个文件 |
-| 恢复动作分段 | 复制 2.421 + 启动/回放至 promote 2.172（启动 1.438 与 promote 0.734 均含在 2.172 内）= 4.593 秒 |
-| 恢复耗时（进程端到端） | 6.78 秒（provider 记 6.399 秒；含进程与 provider 收尾约 2.19 秒；不含 26-pg-verify 的 1.081 秒） |
+| 恢复动作分段 | 复制 `copy_seconds` 2.421 + 启动 `start_seconds` 1.438 + 等 promote `promote_wait_seconds` 0.734 = `total_seconds` 4.593 秒；`replay_seconds` 2.172 = 1.438 + 0.734，不重复计入（`pg-pitr-summary.json:31-35`；24 号:8） |
+| 恢复耗时（进程端到端） | 6.78 秒 = provider 记录 `duration_seconds` 6.399（= 4.593 + 1.806 的 provider/进程开销：manifest/TOC、provider 记账、Python 启动等） + 24 号外层 `ELAPSED_SECONDS` 0.381 包装开销（`pg-pitr-summary.json:25`；24 号:8/13；不含 26-pg-verify 的 1.081 秒） |
 | RTO 目标 | 不超过 2 小时；这里的 4.593 秒只是**恢复动作**实测（同机、同 PG 版本、备份已在本地），不是生产 RTO |
 | 校验结果 | PASS（8/8 张表通过） |
 | 白名单 | 仅堡垒机网段 10.20.30.0/24 |
@@ -41,7 +41,7 @@
 
 ### 演练实测与生产 RTO 的关系
 
-4.593 秒 = 复制 base backup 2.421 秒 + 启动/回放至 promote 2.172 秒（启动 1.438 秒与 promote 0.734 秒都包含在 2.172 内）；进程端到端 6.78 秒（provider 记 6.399 秒），其余约 2.19 秒是进程与 provider 收尾开销。它**不含**审批、从备份库取回、目标实例/网络准备、DNS/连接切换、业务验收，也不含单独的 1.081 秒一致性校验。生产 RTO ≤2 小时按下列预算表计时，不能拿 4.593 秒直接对比：
+`recovery.total_seconds` 4.593 秒 = `copy_seconds` 2.421 + `start_seconds` 1.438 + `promote_wait_seconds` 0.734（`pg-pitr-summary.json:31-35`；24 号:8），三项均取 json 的 3 位小数，四舍五入后相加严格等于 4.593；`replay_seconds` 2.172 只是启动到 promote 的区间（25 号:3-9），不参与这次加总。`duration_seconds` 6.399 = 4.593 + 1.806 的 provider/进程开销（manifest/TOC、provider 记账、Python 启动等；json:25、24 号:8）；24 号外层 `ELAPSED_SECONDS` 6.78 = 6.399 + 0.381 包装开销（24 号:13）。它**不含**审批、从备份库取回、目标实例/网络准备、DNS/连接切换、业务验收，也不含单独的 1.081 秒一致性校验。生产 RTO ≤2 小时按下列预算表计时，不能拿 4.593 秒直接对比：
 
 | 生产 RTO 分项 | 预算 |
 | --- | --- |

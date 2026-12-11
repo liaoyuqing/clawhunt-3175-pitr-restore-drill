@@ -20,7 +20,7 @@ from rlib.errors import UsageError  # noqa: E402
 from rlib.providers import get_provider  # noqa: E402
 from rlib.report import machine_lines, render_markdown  # noqa: E402
 from rlib.snapshot import build_snapshot, compare_snapshots  # noqa: E402
-from rlib.tables import load_tables  # noqa: E402
+from rlib.tables import DEFAULT_TABLES_FILE, builtin_tables, load_tables  # noqa: E402
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -34,6 +34,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="temporary instance name to verify")
     parser.add_argument("--tables", default=None,
                         help="tables.yml path (default ops/restore/tables.yml)")
+    parser.add_argument("--builtin-tables", action="store_true",
+                        help="fall back to rlib's built-in 8-table list when "
+                             "tables.yml is absent (used by the zero-prerequisite quickstart)")
     parser.add_argument("--env", default="test", help="environment label")
     parser.add_argument("--out-json", default=None, help="write the JSON report here")
     parser.add_argument("--out-md", default=None, help="write the Markdown report here")
@@ -51,8 +54,13 @@ def main(argv=None) -> int:
         raise UsageError("snapshot file not found: " + str(snapshot_path))
     expected = json.loads(snapshot_path.read_text(encoding="utf-8"))
 
-    tables_cfg = load_tables(args.tables or None,
-                             head_rows_override=args.head_rows)
+    if args.tables:
+        tables_cfg = load_tables(args.tables,
+                                 head_rows_override=args.head_rows)
+    elif args.builtin_tables and not DEFAULT_TABLES_FILE.exists():
+        tables_cfg = builtin_tables(head_rows=args.head_rows or 1000)
+    else:
+        tables_cfg = load_tables(None, head_rows_override=args.head_rows)
     settings = cli.settings_from(args)
     provider = get_provider(settings, settings.backend)
     adapter = provider.adapter(args.instance)
