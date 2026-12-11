@@ -298,7 +298,7 @@ def drill_record(sqlite_run, pg_run):
     add("## 发现的问题")
     add("")
     add("1. 云 API 不可达：演练使用 provider 层的本地 PostgreSQL / SQLite 实现，")
-    add("   云侧只保留接口契约（`ops/restore/providers/cloud_stub.py`），未做真实调用。")
+    add("   云侧只保留接口契约（`ops/restore/rlib/providers/cloud_stub.py`），未做真实调用。")
     add("2. 逻辑恢复依赖本地桶镜像：`backups/bucket/` 是对象存储的本地替身，")
     add("   真实环境需替换为对象存储下载步骤。")
     if pg_run:

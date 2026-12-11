@@ -1,7 +1,7 @@
-$ python ops/restore/make_demo_data.py --env test --backend postgres --now 2026-12-11T05:33:20Z --state-dir var/drill/pg-state --backup-dir var/drill/pg-backups
+$ python ops/restore/make_demo_data.py --env test --backend postgres --now 2026-12-11T10:09:35Z --state-dir var/drill/pg-state --backup-dir var/drill/pg-backups
 
-BASE_BACKUP: 20261209T050000Z
-BASE_TIME: 2026-12-09T05:00:00Z
+BASE_BACKUP: 20261209T100000Z
+BASE_TIME: 2026-12-09T10:00:00Z
 BASE_ROWS: 1337
 CHANGE_EVENTS: 58
 SOURCE_INSTANCE: source (postgres)

@@ -58,7 +58,7 @@ provider 层把「云控制面」与「数据面」分开，同一套校验逻�
 
 ## 诚实声明（mock 面）
 
-* 云厂商 API 在本单环境不可达。`ops/restore/providers/cloud_stub.py` 只是
+* 云厂商 API 在本单环境不可达。`ops/restore/rlib/providers/cloud_stub.py` 只是
   控制面**接口契约**（创建/删除/白名单/脱敏连接串），不会真的调用云 API，
   且没有数据面：对它跑一致性校验会直接报 `backend_error`。
 * 本次实测走的是 `sqlite`（默认）与真实 `postgres` 16.16 两个后端，
@@ -100,7 +100,7 @@ RESTORE_DUMP_KEY=...                   # dump 口令，或改用 --key-file / --
 pip install -r requirements.txt
 python examples/quickstart.py           # 零前置最小样例（约 0.1 秒）
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志
-python -m pytest tests -ra              # 21 个用例 + 1 个需 RESTORE_PG_* 的 PostgreSQL 用例
+python -m pytest tests -ra              # 22 个用例，其中 1 个需 RESTORE_PG_* 才跑 PostgreSQL 端到端
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →

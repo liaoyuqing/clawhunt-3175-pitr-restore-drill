@@ -1,6 +1,7 @@
 var/
 backups/bucket/
 __pycache__/
+.venv/
 *.pyc
 .pytest_cache/
 *.key
