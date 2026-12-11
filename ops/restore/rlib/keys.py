@@ -98,9 +98,10 @@ def discard(path) -> None:
         return
     except PermissionError:
         if os.name == "nt":
-            subprocess.run(["icacls", str(path), "/grant:r",
-                            os.environ.get("USERNAME", "") + ":F"],
-                           capture_output=True, text=True, check=False)
+                subprocess.run(["icacls", str(path), "/grant:r",
+                                os.environ.get("USERNAME", "") + ":F"],
+                               capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", check=False)
         path.unlink()
 
 
@@ -144,7 +145,8 @@ def _windows_security(path: Path) -> dict:
             kernel32.LocalFree(ctypes.cast(out, ctypes.c_void_p))
 
     handle = kernel32.CreateFileW(
-        str(path), 0x80000000, 0x00000001 | 0x00000002, None, 3, 0, None)
+        str(path), 0x80000000, 0x00000001 | 0x00000002, None, 3,
+        0x02000000, None)
     if not handle or handle == wintypes.HANDLE(-1).value:
         raise OSError(ctypes.get_last_error(), "CreateFileW failed")
     owner = ctypes.c_void_p()

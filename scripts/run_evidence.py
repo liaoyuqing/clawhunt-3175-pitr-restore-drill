@@ -467,6 +467,8 @@ def drill_record(sqlite_run, pg_run, fc_run=None):
     add("| docs/evidence/verify-fail.log | 删 1 行后的 FAIL |")
     add("| docs/evidence/dry-run.json | --dry-run JSON 摘要 |")
     add("| docs/evidence/whitelist.txt | 白名单文本证据 |")
+    add("| docs/evidence/70-security-selfcheck.log | 密钥/实例隔离与清理自检 |")
+    add("| docs/evidence/71-sg-drift.log | 安全组导出 PASS + DRIFT 反例 |")
     add("| docs/evidence/drill-record.md | 本文件 |")
     add("")
     return "\n".join(lines)
@@ -582,6 +584,16 @@ def main():
     record = drill_record(sqlite_run, pg_run, fc_run)
     write_text(EVID / "drill-record.md", record)
     write_ac_states(sqlite_run, pg_run, fc_run)
+    runner.run("70-security-selfcheck.log", [
+        "scripts/security_selfcheck.py",
+        "--work-dir", "var/drill",
+    ])
+    runner.run("71-sg-drift.log", [
+        "scripts/check_security_group.py",
+        "--export", "docs/evidence/samples/sg-example.json",
+        "--expected", "docs/evidence/whitelist.json",
+        "--drift-export", "docs/evidence/samples/sg-drift.json",
+    ])
     print(record)
     tail = tests["output"].strip().splitlines()[-1]
     print("TESTS: " + tail)

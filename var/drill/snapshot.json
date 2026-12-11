@@ -1,0 +1,165 @@
+{
+  "snapshot_version": 1,
+  "snapshot_id": "b331b35c18884cef",
+  "captured_at": "2026-12-11T20:05:58Z",
+  "backend": "sqlite",
+  "instance": "source",
+  "base_id": null,
+  "target_time": null,
+  "tables": {
+    "orgs": {
+      "columns": [
+        "id",
+        "org_id",
+        "site_id",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "deleted_at",
+        "name",
+        "tier",
+        "member_count"
+      ],
+      "row_count": 6,
+      "max_updated_at": "2026-11-09T16:00:00Z",
+      "head_limit": 1000,
+      "head_rows": 6,
+      "head_hash": "sha256:cf41043c0853e08728b94749e32383694cb7b51aeabd66e7b64697e9cc323d49"
+    },
+    "sites": {
+      "columns": [
+        "id",
+        "org_id",
+        "site_id",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "deleted_at",
+        "name",
+        "city",
+        "capacity"
+      ],
+      "row_count": 8,
+      "max_updated_at": "2026-11-19T18:00:00Z",
+      "head_limit": 1000,
+      "head_rows": 8,
+      "head_hash": "sha256:4c532f95be828bc83862289a2f0c02a7acdc35e8e962cedfcb2c632284da3f27"
+    },
+    "members": {
+      "columns": [
+        "id",
+        "org_id",
+        "site_id",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "deleted_at",
+        "name",
+        "phone_masked",
+        "status",
+        "joined_at"
+      ],
+      "row_count": 52,
+      "max_updated_at": "2026-12-11T19:26:39Z",
+      "head_limit": 1000,
+      "head_rows": 52,
+      "head_hash": "sha256:09dd880b1504a3384fd5cf8635073d9d963bd793460353ff3add2532d726d8ba"
+    },
+    "resources": {
+      "columns": [
+        "id",
+        "org_id",
+        "site_id",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "deleted_at",
+        "title",
+        "kind",
+        "status"
+      ],
+      "row_count": 25,
+      "max_updated_at": "2026-12-11T19:11:46Z",
+      "head_limit": 1000,
+      "head_rows": 25,
+      "head_hash": "sha256:ab3d9ea3b1356f543946820e32e98a9635ed9699664aab205fb3665323d15d4c"
+    },
+    "deals": {
+      "columns": [
+        "id",
+        "org_id",
+        "site_id",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "deleted_at",
+        "title",
+        "amount_cents",
+        "stage"
+      ],
+      "row_count": 30,
+      "max_updated_at": "2026-12-11T17:31:36Z",
+      "head_limit": 1000,
+      "head_rows": 30,
+      "head_hash": "sha256:88c83d9649d425576e3140e55689a4fc30b38552c32df4ea6f04b84b1f09c426"
+    },
+    "knowledge_docs": {
+      "columns": [
+        "id",
+        "org_id",
+        "site_id",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "deleted_at",
+        "title",
+        "version",
+        "body_chars"
+      ],
+      "row_count": 20,
+      "max_updated_at": "2026-12-04T20:00:00Z",
+      "head_limit": 1000,
+      "head_rows": 20,
+      "head_hash": "sha256:7f4313c0bf488eda504ec1916a6b46fcfa6f40c81a888bc4abaee0b4b557dcc2"
+    },
+    "audit_events": {
+      "columns": [
+        "id",
+        "org_id",
+        "site_id",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "deleted_at",
+        "actor",
+        "action",
+        "object_type",
+        "object_id"
+      ],
+      "row_count": 1227,
+      "max_updated_at": "2026-12-11T16:04:13Z",
+      "head_limit": 1000,
+      "head_rows": 1000,
+      "head_hash": "sha256:f5734a8b8f3ac480868a4039bb92273fee22960e853d09b984c1436720b4bc75"
+    },
+    "ai_tools": {
+      "columns": [
+        "id",
+        "org_id",
+        "site_id",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "deleted_at",
+        "name",
+        "vendor",
+        "enabled"
+      ],
+      "row_count": 8,
+      "max_updated_at": "2026-12-06T18:00:00Z",
+      "head_limit": 1000,
+      "head_rows": 8,
+      "head_hash": "sha256:28872057e23dadd01406713992445a888c05180ec8c9e81c292cec9560d4d9ea"
+    }
+  }
+}

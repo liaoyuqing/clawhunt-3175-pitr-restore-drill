@@ -2,30 +2,30 @@
   "operation": "pitr_restore",
   "env": "test",
   "backend": "sqlite",
-  "instance": "drill-192044",
+  "instance": "drill-200557",
   "target_time": {
-    "requested": "2026-12-11T19:20:44Z",
-    "utc": "2026-12-11T19:20:44Z",
-    "beijing": "2026-12-12T03:20:44+08:00",
-    "input": "2026-12-12T03:20:44+08:00"
+    "requested": "2026-12-11T20:05:57Z",
+    "utc": "2026-12-11T20:05:57Z",
+    "beijing": "2026-12-12T04:05:57+08:00",
+    "input": "2026-12-12T04:05:57+08:00"
   },
-  "base_backup": "20261209T190000Z",
-  "base_time": "2026-12-09T19:00:00Z",
+  "base_backup": "20261209T200000Z",
+  "base_time": "2026-12-09T20:00:00Z",
   "dry_run": true,
-  "dsn_masked": "sqlite:///instances/drill-192044/instance.db",
+  "dsn_masked": "sqlite:///instances/drill-200557/instance.db",
   "whitelist": {
     "allowed_cidrs": [
       "10.20.30.0/24"
     ],
     "policy": "bastion-only",
-    "security_group": "sg-drill-192044"
+    "security_group": "sg-drill-200557"
   },
   "status": "planned",
   "planned_steps": [
-    "create sqlite instance drill-192044",
-    "apply base backup 20261209T190000Z",
-    "replay change log up to 2026-12-11T19:20:44Z",
+    "create sqlite instance drill-200557",
+    "apply base backup 20261209T200000Z",
+    "replay change log up to 2026-12-11T20:05:57Z",
     "write bastion-only whitelist 10.20.30.0/24"
   ],
-  "duration_seconds": 0.001
+  "duration_seconds": 0.002
 }

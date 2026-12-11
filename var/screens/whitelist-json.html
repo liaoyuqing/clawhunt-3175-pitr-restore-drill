@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><title>whitelist.json -- bastion-only whitelist artifact</title><style>
+html, body { margin: 0; padding: 0; background: #0f172a; }
+body { font-family: Consolas, "Cascadia Mono", "DejaVu Sans Mono", monospace; }
+.title { background: #1e293b; color: #e2e8f0; padding: 14px 20px 12px 20px;
+         font-size: 17px; font-weight: 600; border-bottom: 1px solid #334155; }
+.meta { background: #172033; color: #94a3b8; padding: 8px 20px; font-size: 12.5px;
+        line-height: 1.6; border-bottom: 1px solid #223047; }
+.meta b { color: #cbd5e1; font-weight: 600; }
+pre { margin: 0; padding: 18px 20px 24px 20px; color: #e2e8f0; font-size: 13.5px;
+      line-height: 1.62; white-space: pre-wrap; word-break: break-word; }
+.ok { color: #4ade80; }
+</style></head><body><div class="title">whitelist.json -- bastion-only whitelist artifact</div><div class="meta"><div><b>source</b> docs\evidence\whitelist.json</div><div><b>bytes</b> 841</div><div><b>sha256</b> 561cfcbca980b1f08a38e5f008b3f8ac3c4eed51a6a46dd8ff3e2a3b4d0f6eec</div><div><b>generated_at</b> 2026-12-11T20:06:00Z</div><div><b>instance</b> drill-200557</div></div><pre>{
+  &quot;instance&quot;: &quot;drill-200557&quot;,
+  &quot;backend&quot;: &quot;sqlite&quot;,
+  &quot;generated_at&quot;: &quot;2026-12-11T20:06:00Z&quot;,
+  &quot;policy&quot;: &quot;bastion-only&quot;,
+  &quot;allowed_cidrs&quot;: [
+    &quot;10.20.30.0/24&quot;
+  ],
+  &quot;denied_cidrs&quot;: [
+    &quot;0.0.0.0/0&quot;,
+    &quot;::/0&quot;
+  ],
+  &quot;pg_hba_fragment&quot;: &quot;# --- restore drill: bastion-only access (managed by ops/restore) ---\n# every entry below is generated from the drill whitelist\nhost    all         all         10.20.30.0/24       scram-sha-256\n# --- end of restore drill fragment ---\n&quot;,
+  &quot;security_group&quot;: {
+    &quot;security_group_name&quot;: &quot;sg-drill-200557&quot;,
+    &quot;region&quot;: &quot;cn-north-test-1&quot;,
+    &quot;policy&quot;: &quot;bastion-only&quot;,
+    &quot;ingress&quot;: [
+      {
+        &quot;protocol&quot;: &quot;tcp&quot;,
+        &quot;port&quot;: 5432,
+        &quot;source&quot;: &quot;10.20.30.0/24&quot;,
+        &quot;description&quot;: &quot;bastion jump host only&quot;
+      }
+    ],
+    &quot;egress&quot;: []
+  }
+}
+</pre><script>window.addEventListener('load',function(){document.title='scroll-'+Math.ceil(document.documentElement.scrollHeight);});</script></body></html>

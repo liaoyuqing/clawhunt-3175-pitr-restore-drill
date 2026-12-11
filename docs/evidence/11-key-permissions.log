@@ -16,7 +16,7 @@ KEY_ACL_RAW: var\drill\dump.key.check WIN-CSK7PM8R800\Administrator:(R)
 KEY_ACL_RAW: Successfully processed 1 files; Failed processing 0 files
 KEY_GUARD_ACCEPTS: 1
 KEY_READ_MATCH: 1
-KEY_FINGERPRINT: sha256:c34fdb85b383cc43
+KEY_FINGERPRINT: sha256:907f6b15164c7430
 KEY_LOOSENED_OWNER_ONLY: 0
 KEY_LOOSENED_NON_OWNER_ALLOW: 1
 KEY_LOOSENED_ALLOW_ACE: S-1-1-0 0x00120089
@@ -25,5 +25,5 @@ KEY_GUARD_ERROR: key file var\drill\dump.key.check is readable by S-1-1-0; run c
 KEY_FILE_REMOVED: 1
 RESULT: key file is owner-only and the guard refuses it once another principal can read it
 
-ELAPSED_SECONDS=0.313
+ELAPSED_SECONDS=0.293
 EXIT=0

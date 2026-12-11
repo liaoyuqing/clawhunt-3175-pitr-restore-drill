@@ -1,0 +1,132 @@
+{
+  "base_id": "20261209T200000Z",
+  "base_time": "2026-12-09T20:00:00Z",
+  "schema_file": "schema.sql",
+  "rows_dir": "rows",
+  "changelog_file": "changelog.jsonl",
+  "tables": {
+    "orgs": {
+      "columns": [
+        "id",
+        "org_id",
+        "site_id",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "deleted_at",
+        "name",
+        "tier",
+        "member_count"
+      ],
+      "rows": 6
+    },
+    "sites": {
+      "columns": [
+        "id",
+        "org_id",
+        "site_id",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "deleted_at",
+        "name",
+        "city",
+        "capacity"
+      ],
+      "rows": 8
+    },
+    "members": {
+      "columns": [
+        "id",
+        "org_id",
+        "site_id",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "deleted_at",
+        "name",
+        "phone_masked",
+        "status",
+        "joined_at"
+      ],
+      "rows": 40
+    },
+    "resources": {
+      "columns": [
+        "id",
+        "org_id",
+        "site_id",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "deleted_at",
+        "title",
+        "kind",
+        "status"
+      ],
+      "rows": 25
+    },
+    "deals": {
+      "columns": [
+        "id",
+        "org_id",
+        "site_id",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "deleted_at",
+        "title",
+        "amount_cents",
+        "stage"
+      ],
+      "rows": 30
+    },
+    "knowledge_docs": {
+      "columns": [
+        "id",
+        "org_id",
+        "site_id",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "deleted_at",
+        "title",
+        "version",
+        "body_chars"
+      ],
+      "rows": 20
+    },
+    "audit_events": {
+      "columns": [
+        "id",
+        "org_id",
+        "site_id",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "deleted_at",
+        "actor",
+        "action",
+        "object_type",
+        "object_id"
+      ],
+      "rows": 1200
+    },
+    "ai_tools": {
+      "columns": [
+        "id",
+        "org_id",
+        "site_id",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "deleted_at",
+        "name",
+        "vendor",
+        "enabled"
+      ],
+      "rows": 8
+    }
+  },
+  "change_events": 58
+}

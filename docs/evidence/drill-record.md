@@ -136,5 +136,7 @@ FAIL 并点名 `audit_events`。日志见 `docs/evidence/03-pitr-restore.log`、
 | docs/evidence/26-pg-verify.log / pg-verify.json | 一致性校验 PASS |
 | docs/evidence/27-pg-break.log / 28-pg-verify-fail.log | 删 1 行 FAIL |
 | docs/evidence/29-pg-delete.log | 删除临时实例 |
+| docs/evidence/70-security-selfcheck.log | 密钥/实例隔离、权限与 cleanup 自检 |
+| docs/evidence/71-sg-drift.log | 云安全组导出漂移校验（PASS/DRIFT 反例） |
 | docs/evidence/pg-native-summary.json | 机器可读汇总 |
 | docs/evidence/drill-record.md | 本文件 |

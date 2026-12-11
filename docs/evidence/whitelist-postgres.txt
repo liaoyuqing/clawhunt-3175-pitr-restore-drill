@@ -1,6 +1,6 @@
-instance: pgdrill-192100
+instance: pgdrill-200625
 backend: postgres
-generated_at: 2026-12-11T19:21:04Z
+generated_at: 2026-12-11T20:06:30Z
 policy: bastion-only
 allowed_cidrs: 10.20.30.0/24
 denied_cidrs: 0.0.0.0/0, ::/0
@@ -13,7 +13,7 @@ host    all         all         10.20.30.0/24       scram-sha-256
 
 security group:
 {
-  "security_group_name": "sg-pgdrill-192100",
+  "security_group_name": "sg-pgdrill-200625",
   "region": "cn-north-test-1",
   "policy": "bastion-only",
   "ingress": [

@@ -2,41 +2,34 @@
   "operation": "pitr_restore",
   "env": "test",
   "backend": "postgres",
-  "instance": "pgdrill-174610",
+  "instance": "pgdrill-200625",
   "target_time": {
-    "requested": "2026-12-11T17:46:04Z",
-    "utc": "2026-12-11T17:46:04Z",
-    "beijing": "2026-12-12T01:46:04+08:00",
-    "input": "2026-12-12T01:46:04.328909+08:00"
+    "requested": "2026-12-11T20:06:25Z",
+    "utc": "2026-12-11T20:06:25Z",
+    "beijing": "2026-12-12T04:06:25+08:00",
+    "input": "2026-12-12T04:06:25+08:00"
   },
-  "base_backup": "base-20261211T174554Z",
-  "base_time": "2026-12-11T17:46:01Z",
+  "base_backup": "20261209T200000Z",
+  "base_time": "2026-12-09T20:00:00Z",
   "dry_run": false,
-  "dsn_masked": "postgresql://postgres:***@<pg-host>:5433/restore_drill_test_pgdrill_174610",
+  "dsn_masked": "postgresql://postgres:***@<pg-host>:5433/restore_drill_test_pgdrill_200625",
   "whitelist": {
     "allowed_cidrs": [
       "10.20.30.0/24"
     ],
     "policy": "bastion-only",
-    "security_group": "sg-pgdrill-174610"
+    "security_group": "sg-pgdrill-200625"
   },
   "status": "created",
-  "whitelist_file": "var\\drill\\native\\state\\instances\\pgdrill-174610\\whitelist.json",
-  "duration_seconds": 11.534,
-  "recovery": {
-    "mode": "native_wal",
-    "mechanism": "base backup + archived WAL replay to recovery_target_time",
-    "base_id": "base-20261211T174554Z",
-    "target_time": "2026-12-11T17:46:04Z",
-    "copy_seconds": 6.031,
-    "start_seconds": 2.141,
-    "promote_wait_seconds": 0.875,
-    "replay_seconds": 3.016,
-    "total_seconds": 9.047,
-    "in_recovery_after_start": false,
-    "recovered_at": "2026-12-11T17:46:22Z",
-    "server_version": "pg_ctl (PostgreSQL) 16.4",
-    "recovery_log": "recovery.log",
-    "recovery_lines": 8
+  "whitelist_file": "var\\drill\\pg-state\\instances\\pgdrill-200625\\whitelist.json",
+  "duration_seconds": 1.308,
+  "replay": {
+    "insert": 42,
+    "update": 13,
+    "delete": 3,
+    "total": 58,
+    "available": 58,
+    "base_rows": 1337,
+    "base_id": "20261209T200000Z"
   }
 }

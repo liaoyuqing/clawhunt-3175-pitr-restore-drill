@@ -1,0 +1,1 @@
+C:/pgsql16/bin/postgres.exe "-D" "X:/var/fcpg" "-p" "5433" "-c" "listen_addresses=127.0.0.1"

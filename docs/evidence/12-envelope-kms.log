@@ -2,7 +2,7 @@ $ python scripts/check_envelope.py --work-dir var/drill/envelope
 
 ENVELOPE_MAGIC: RSTOR4
 ENVELOPE_LAYOUT: magic(7)|key_id_len(1)|key_id(n)|wrapped_len(4)|wrapped_dek(m)|nonce(12)|ciphertext+tag
-KEY_ID: local:e50336fe
+KEY_ID: local:ff2d6a22
 WRAPPED_DEK_BYTES: 62
 CIPHERTEXT_BYTES: 49
 HEADER_BYTES: 100
@@ -16,5 +16,5 @@ KMS_MISSING_UNWRAP_REFUSED: 1
 LEGACY_RSTOR3_ROUNDTRIP: 1
 RESULT: PASS
 
-ELAPSED_SECONDS=1.173
+ELAPSED_SECONDS=1.09
 EXIT=0

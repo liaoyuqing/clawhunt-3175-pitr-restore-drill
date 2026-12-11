@@ -23,6 +23,12 @@
 - [ ] 目标时间点落在保留窗口内（默认 `RESTORE_RETENTION_DAYS=7`）；
 - [ ] 基础备份与变更日志可读：`ls backups/<base_id>/{schema.sql,manifest.json,changelog.jsonl}`；
 - [ ] 堡垒机网段已确认（默认 `10.20.30.0/24`），无需临时放通公网；
+- [ ] **云安全组已导出并校验（上线前/演练前）**：
+  `aws ec2 describe-security-groups --group-ids <id> > var/sg-export.json`，再跑
+  `python scripts/check_security_group.py --export var/sg-export.json --expected docs/evidence/whitelist.json`；
+  只有 `SECURITY_GROUP_RESULT: PASS`/EXIT=0 才继续。额外 allow、缺失必需规则或重复规则都会打印
+  `DRIFT_EXTRA`/`DRIFT_MISSING` 并 EXIT=1。**本地 `pg_hba` 片段与 whitelist.json 只是测试夹具，
+  不代表线上安全组；必须对着真实导出校验，不能拿夹具当生产配置。**
 - [ ] 已通知值班群：本次会在 test 建一个临时实例，`drill-` 前缀；
 - [ ] 记录开始时间（UTC 与北京时间各一份）。
 
@@ -243,6 +249,30 @@ python scripts/check_dump_container.py --dump var/drill/pg-backups/bucket/test/p
 ```bash
 python scripts/check_key_file.py    # 建合规 key → 回读 ACL → 读通 → 故意放宽 → 必须被拒
 ```
+
+### 11.1 密钥与临时实例隔离、cleanup 自检（CI 门禁）
+
+本地 KEK、口令/KEK 文件和演练实例目录都只放在 `var/drill/` 下；`var/`、`*.key` 已在
+`.gitignore`，不会进仓库。每次演练结束必须跑：
+
+```bash
+python scripts/security_selfcheck.py --work-dir var/drill
+# SEC_RESULT: PASS 且 EXIT=0 才继续
+```
+
+脚本逐项检查并打印 PASS：
+
+- `SEC_SECRET_PATTERN_HITS: 0`、`SEC_EXTENSION_HITS: 0`：`git grep` 跟踪文件无私钥/云 token，
+  `.pem`/`.key`/`.p12`/`id_rsa` 等扩展名/文件名黑名单为空；
+- `SEC_GITIGNORE_VAR: 1`、`SEC_GITIGNORE_KEY: 1`：`var/` 与 `*.key` 确实被忽略；
+- `SEC_PERM_DIR_OWNER_ONLY: 1`、`SEC_PERM_INSTANCE_DIR_OWNER_ONLY: 1`、
+  `SEC_PERM_KEY_OWNER_ONLY: 1`：新建目录 0700、KEK 文件 0600；Windows 走与 `rlib/keys.py`
+  相同的 DACL 枚举（任何非属主 allow ACE 都拒绝）；
+- `SEC_CLEANUP_INSTANCE_DIRS_ABSENT: 1`、`SEC_CLEANUP_KEY_FILES_ABSENT: 1`：cleanup 删除
+  实例目录与本地 KEK 后断言不存在；`SEC_PERM_FIXTURE_REMOVED: 1` 也要求自检夹具不留痕。
+
+生产环境仍必须用 KMS/HSM 与平台 ACL/审计；`var/drill/kek.key` 只用于演练/单机，
+`security_selfcheck.py` 只能证明本机隔离，不能替代云平台权限。
 
 为什么 `-Fc` 证据在另一台实例上产出：`pg_dump` 拒绝转储比自己更新的服务器，
 所以「产归档」这一步只能跑在 `pg_dump` 版本的服务器上；演练脚本本身与服务器版本无关。

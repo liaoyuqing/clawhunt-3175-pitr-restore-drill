@@ -53,6 +53,8 @@ scripts/run_evidence.py # 一键复跑整场演练并重建证据
 scripts/capture_whitelist.py    # headless 浏览器把真实白名单与真实校验输出拍成 PNG
 scripts/check_dump_container.py # 解封 RSTOR4 信封，确认内层是 pg_dump -Fc 并跑 pg_restore --list
 scripts/check_key_file.py       # 验证口令文件仅属主可读、放宽权限后会被拒绝
+scripts/security_selfcheck.py   # 密钥/实例隔离、gitignore、0700/0600 与 cleanup 自检
+scripts/check_security_group.py # 云安全组导出对 whitelist 的 PASS/DRIFT 校验
 tests/                  # pytest 用例
 ```
 

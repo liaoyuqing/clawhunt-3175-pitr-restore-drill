@@ -1,0 +1,24 @@
+{
+  "_note": "示例导出（非生产），仅用于 check_security_group.py 的 PASS/DRIFT 自检；不是任何真实账号的安全组。",
+  "SecurityGroups": [
+    {
+      "GroupId": "sg-EXAMPLE0000000000",
+      "GroupName": "sg-drill-example",
+      "Description": "example-only non-production",
+      "IpPermissions": [
+        {
+          "IpProtocol": "tcp",
+          "FromPort": 5432,
+          "ToPort": 5432,
+          "IpRanges": [
+            {
+              "CidrIp": "10.20.30.0/24",
+              "Description": "bastion jump host only (example)"
+            }
+          ]
+        }
+      ],
+      "IpPermissionsEgress": []
+    }
+  ]
+}
