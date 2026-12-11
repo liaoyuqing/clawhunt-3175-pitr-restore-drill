@@ -31,7 +31,7 @@ import verify_restore  # noqa: E402
 from rlib import cli  # noqa: E402
 from rlib.config import load_settings  # noqa: E402
 from rlib.crypto import decrypt_bytes, encrypt_bytes  # noqa: E402
-from rlib.errors import InstanceConflict, WhitelistError  # noqa: E402
+from rlib.errors import BackendError, InstanceConflict, WhitelistError  # noqa: E402
 from rlib.providers import get_provider  # noqa: E402
 from rlib.timeutil import TimeParseError, iso_utc, parse_target_time, utc_now  # noqa: E402
 from rlib.whitelist import assert_bastion_only  # noqa: E402
@@ -454,3 +454,36 @@ def test_postgres_backend_end_to_end(tmp_path):
     ])
     assert code == 0
     assert report["verdict"] == "PASS"
+
+def test_quickstart_self_contained_sample():
+    """examples/quickstart.py runs in a temp dir and prints the fixed contract."""
+    script = Path(__file__).resolve().parents[1] / "examples" / "quickstart.py"
+    proc = subprocess.run([sys.executable, str(script)], capture_output=True,
+                          text=True, encoding="utf-8", timeout=120)
+    lines = [line for line in proc.stdout.splitlines() if line.strip()]
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert lines[0] == (
+        "QUICKSTART source_rows=8 snapshot_ok=1 verdict_pass=PASS"
+        " verdict_fail=FAIL failed_table=audit_events cleanup=1")
+    assert lines[1] == "QUICKSTART_EXIT=0"
+
+
+def test_cloud_stub_needs_the_simulated_flag(tmp_path):
+    """Without --allow-simulated the stub refuses with BackendError (exit 4)."""
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        try:
+            pitr_restore.main([
+                "--env", "test", "--backend", "cloud",
+                "--target-time", "2026-12-01T00:00:00+08:00",
+                "--new-instance-name", "stub-1",
+                "--state-dir", str(tmp_path / "state"),
+                "--backup-dir", str(tmp_path / "backups"),
+                "--allow-future",
+            ])
+        except BackendError as exc:
+            code = exc.exit_code
+        else:
+            raise AssertionError("the cloud stub must refuse without --allow-simulated")
+    assert code == 4
+    assert "STUB_GUARD require_allow_simulated=1 without_flag_exit=4" in buffer.getvalue()

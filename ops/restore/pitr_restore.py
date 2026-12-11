@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from rlib import cli  # noqa: E402
 from rlib.config import BACKENDS, ENVS  # noqa: E402
-from rlib.errors import UsageError  # noqa: E402
+from rlib.errors import BackendError, UsageError  # noqa: E402
 from rlib.providers import get_provider  # noqa: E402
 from rlib.tables import load_tables  # noqa: E402
 from rlib.timeutil import parse_target_time, utc_now  # noqa: E402
@@ -58,7 +58,9 @@ def main(argv=None) -> int:
     name = cli.validate_instance_name(args.new_instance_name)
     settings = cli.settings_from(args)
     if settings.backend == "cloud" and not args.allow_simulated:
-        raise UsageError(
+        print("STUB_GUARD require_allow_simulated=1 without_flag_exit="
+              + str(BackendError.exit_code))
+        raise BackendError(
             "the cloud backend is an interface stub with no data plane;"
             " pass --allow-simulated to exercise the API shape only",
         )

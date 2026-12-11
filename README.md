@@ -11,6 +11,14 @@ python ops/restore/verify_restore.py --snapshot var/drill/snapshot.json --instan
 bash ops/restore/delete_instance.sh --instance drill-20261211
 ```
 
+最小的零前置验证（不需要 PostgreSQL、不需要云账号、不需要任何已有状态）：
+
+```bash
+python examples/quickstart.py
+# QUICKSTART source_rows=8 snapshot_ok=1 verdict_pass=PASS verdict_fail=FAIL failed_table=audit_events cleanup=1
+# QUICKSTART_EXIT=0
+```
+
 完整的季度演练步骤见 [docs/restore-drill.md](docs/restore-drill.md)，
 最近一次演练记录见 [docs/evidence/drill-record.md](docs/evidence/drill-record.md)。
 
@@ -31,6 +39,7 @@ ops/restore/
 docs/
   restore-drill.md      # 演练手册（每季度一次）
   evidence/             # 最近一次演练的全部日志与报告
+examples/quickstart.py  # 零前置最小样例（临时目录自建库，独立入口）
 scripts/run_evidence.py # 一键复跑整场演练并重建证据
 tests/                  # pytest 用例
 ```
@@ -89,8 +98,9 @@ RESTORE_DUMP_KEY=...                   # dump 口令，或改用 --key-file / --
 
 ```bash
 pip install -r requirements.txt
+python examples/quickstart.py           # 零前置最小样例（约 0.1 秒）
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志
-python -m pytest tests -ra              # 20 个用例（PostgreSQL 用例需 RESTORE_PG_*）
+python -m pytest tests -ra              # 21 个用例 + 1 个需 RESTORE_PG_* 的 PostgreSQL 用例
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →
