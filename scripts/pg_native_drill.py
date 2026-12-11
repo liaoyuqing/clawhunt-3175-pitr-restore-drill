@@ -52,27 +52,29 @@ class Runner:
 
 
 def main(argv=None) -> int:
-    work = "var/drill/native"
+    work = os.environ.get("RESTORE_PG_DRILL_WORK", "var/drill/native")
+    bin_dir = os.environ.get("RESTORE_PG_BIN_DIR") or os.environ.get("RESTORE_PG_BIN") or "C:/pgsql16/bin"
+    port = int(os.environ.get("RESTORE_PG_PORT", "5433"))
     state = work + "/state"
     backups = work + "/backups"
     if (ROOT / work / "source" / "data").exists():
-        subprocess.run(["C:/pgsql16/bin/pg_ctl.exe", "-D", str(ROOT / work / "source" / "data"),
+        subprocess.run([str(Path(bin_dir) / ("pg_ctl.exe" if os.name == "nt" else "pg_ctl")), "-D", str(ROOT / work / "source" / "data"),
                         "-m", "immediate", "stop"], capture_output=True,
                        text=True)
     env = {
-        "RESTORE_PG_HOST": "127.0.0.1",
-        "RESTORE_PG_PORT": "5433",
-        "RESTORE_PG_USER": "postgres",
-        "RESTORE_PG_PASSWORD": "drill-local",
-        "RESTORE_PG_ARCHIVE_DIR": work + "/wal",
+        "RESTORE_PG_HOST": os.environ.get("RESTORE_PG_HOST", "127.0.0.1"),
+        "RESTORE_PG_PORT": str(port),
+        "RESTORE_PG_USER": os.environ.get("RESTORE_PG_USER", "postgres"),
+        "RESTORE_PG_PASSWORD": os.environ.get("RESTORE_PG_PASSWORD", "drill-local"),
+        "RESTORE_PG_ARCHIVE_DIR": os.environ.get("RESTORE_PG_ARCHIVE_DIR", work + "/wal"),
         "RESTORE_PG_SOURCE_DB": "restore_drill_test_source",
-        "RESTORE_PG_BIN_DIR": "C:/pgsql16/bin",
+        "RESTORE_PG_BIN_DIR": bin_dir,
     }
     runner = Runner(env)
     EVID.mkdir(parents=True, exist_ok=True)
 
     runner.run("20-pg-source.log", ["scripts/pg_native_source.py",
-                                    "--work", work, "--port", "5433"])
+                                    "--work", work, "--port", str(port)])
     runner.run("21-pg-base-backup.log", ["ops/restore/base_backup.py",
                                          "--env", "test", "--backup-dir", backups,
                                          "--json", "docs/evidence/pg-base-backup.json"])
@@ -81,7 +83,7 @@ def main(argv=None) -> int:
         "--backend", "postgres", "--out", work + "/snapshot.json",
         "--state-dir", state, "--backup-dir", backups])
     runner.run("23-pg-target-and-drift.log", ["scripts/pg_native_drift.py",
-                                             "--work", work, "--port", "5433"])
+                                             "--work", work, "--port", str(port)])
 
     target = json.loads((ROOT / work / "target.json").read_text(encoding="utf-8"))
     instance = "pgdrill-" + datetime.now(timezone.utc).strftime("%H%M%S")
@@ -132,7 +134,7 @@ def main(argv=None) -> int:
         "--backend", "postgres", "--state-dir", state,
         "--backup-dir", backups])
     runner.run("30-pg-stop-source.log", ["scripts/pg_native_stop.py",
-                                          "--work", work, "--port", "5433"])
+                                          "--work", work, "--port", str(port)])
 
     passed = json.loads((EVID / "pg-verify.json").read_text(encoding="utf-8"))
     failed = json.loads((EVID / "pg-verify-fail.json").read_text(encoding="utf-8"))
@@ -140,7 +142,7 @@ def main(argv=None) -> int:
     rec = summary.get("recovery", {})
     result = {
         "instance": instance,
-        "source_port": 5433,
+        "source_port": port,
         "target": target["beijing"],
         "target_utc": target["utc"],
         "base_id": base["base_id"],
