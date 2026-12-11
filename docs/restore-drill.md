@@ -98,9 +98,10 @@ python scripts/pg_native_drill.py
 - **判据**：终点 − 起点 ≤ 2 小时。超时视为演练不通过，需写复盘。
 - 参考量级：本次 test 环境 8 张表 / 1227 行审计日志，SQLite 恢复 0.532 秒、
   校验 0.326 秒，全流程（含人工确认）约 3 分钟。PostgreSQL 16 原生 PITR 实测：
-  复制 2.421 秒 + 启动/回放至 promote 2.172 秒（启动 1.438 与 promote 0.734 均
-  含在 2.172 内）= 恢复动作 4.593 秒；进程端到端 6.78 秒，另有一致性校验 1.081 秒；
-  详见 `docs/evidence/drill-record.md`。
+  `copy_seconds` 2.421 + `start_seconds` 1.438 + `promote_wait_seconds` 0.734 =
+  `total_seconds` 4.593 秒（`replay_seconds` 2.172 = 1.438 + 0.734，不重复计入）；
+  `duration_seconds` 6.399 = 4.593 + 1.806 的 provider/进程开销；24 号外层 6.78 =
+  6.399 + 0.381 包装开销；另有一致性校验 1.081 秒；详见 `docs/evidence/drill-record.md`。
 
 ### 4.1 演练实测与生产 RTO 的关系
 
