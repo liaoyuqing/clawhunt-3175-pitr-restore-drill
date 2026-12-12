@@ -1,8 +1,8 @@
-$ python ops/restore/drill_break.py --snapshot var/drill/r31final/snapshot.json --snapshot-only --table audit_events --mode delete-row
+$ python ops/restore/drill_break.py --snapshot var/drill/native/snapshot.json --snapshot-only --table audit_events --mode delete-row
 
 BREAK_MODE: delete-row
 BREAK_TARGET: snapshot
-BREAK_SNAPSHOT: var\drill\r31final\snapshot.json
+BREAK_SNAPSHOT: var/drill/native/snapshot.json
 BREAK_TABLE: audit_events
 ROWS_BEFORE: 1200
 ROWS_AFTER: 1199
@@ -10,5 +10,5 @@ BREAK_DETAIL: removed one expected row from the snapshot; the restored instance 
 SNAPSHOT_MUTATED: 1
 NEXT: run verify_restore.py; it must exit 1 and name this table
 
-ELAPSED_SECONDS=0.172
+ELAPSED_SECONDS=0.057
 EXIT=0

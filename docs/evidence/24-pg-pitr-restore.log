@@ -1,19 +1,19 @@
-$ python ops/restore/pitr_restore.py --env test --backend postgres --target-time 2026-12-12T18:02:20.445177+08:00 --new-instance-name pgdrill-100225 --bastion-cidr 10.20.5.0/24 --whitelist-out docs/evidence/whitelist-postgres.json --json docs/evidence/pg-pitr-summary.json --state-dir var/drill/r31final/state --backup-dir var/drill/r31final/backups
+$ python ops/restore/pitr_restore.py --env test --backend postgres --target-time 2026-12-12T18:20:55.878231+08:00 --new-instance-name pgdrill-102057 --bastion-cidr 10.20.5.0/24 --whitelist-out docs/evidence/whitelist-postgres.json --json docs/evidence/pg-pitr-summary.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups
 
 WHITELIST_WRITTEN_BY: pitr_restore --bastion-cidr (before instance start)
-WHITELIST_FILE: var\drill\r31final\state\instances\pgdrill-100225\whitelist.json
+WHITELIST_FILE: var/drill/native/state/instances/pgdrill-102057/whitelist.json
 WHITELIST_BASTION: 10.20.5.0/24
 PG_HBA_HOST_RULES: 3 (the only host rule is the bastion subnet)
-WHITELIST_OUT: docs\evidence\whitelist-postgres.json
+WHITELIST_OUT: docs/evidence/whitelist-postgres.json
 PITR_RESTORE
-TARGET_TIME_UTC: 2026-12-12T10:02:20Z
-TARGET_TIME_BEIJING: 2026-12-12T18:02:20+08:00
+TARGET_TIME_UTC: 2026-12-12T10:20:55Z
+TARGET_TIME_BEIJING: 2026-12-12T18:20:55+08:00
 WHITELIST_CIDRS: 10.20.5.0/24
-DSN_MASKED: postgresql://postgres:***@<pg-host>:5434/restore_drill_test_pgdrill_100225
-DURATION_SECONDS: 16.424
-INSTANCE: pgdrill-100225
+DSN_MASKED: postgresql://postgres:***@<pg-host>:5499/restore_drill_test_pgdrill_102057
+DURATION_SECONDS: 0.573
+INSTANCE: pgdrill-102057
 STATUS: created
 JSON_SUMMARY: docs/evidence/pg-pitr-summary.json
 
-ELAPSED_SECONDS=16.641
+ELAPSED_SECONDS=0.67
 EXIT=0

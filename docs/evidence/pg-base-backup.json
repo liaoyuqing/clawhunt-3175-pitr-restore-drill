@@ -1,12 +1,12 @@
 {
   "operation": "base_backup",
   "backend": "postgres",
-  "base_id": "base-20261212T100216Z",
-  "folder": "var\\drill\\r31final\\backups\\base-20261212T100216Z",
-  "elapsed_seconds": 2.328,
-  "bytes": 49857907,
-  "file_count": 1302,
-  "server_version": "postgres (PostgreSQL) 16.4",
+  "base_id": "base-20261212T102055Z",
+  "folder": "var/drill/native/backups/base-20261212T102055Z",
+  "elapsed_seconds": 0.364,
+  "bytes": 48650190,
+  "file_count": 1301,
+  "server_version": "postgres (PostgreSQL) 16.16",
   "tables": {
     "orgs": {
       "columns": [

@@ -1,30 +1,30 @@
 # step apply-whitelist: pitr_restore --bastion-cidr 10.20.5.0/24 wrote pg_hba.conf before start; the running server reports pg_hba_file_rules (no manual edit, no reload)
 
-$ python scripts/capture_live_whitelist.py --instance pgdrill-100225 --state-dir var/drill/r31final/state --work var/drill/r31final --backup-dir var/drill/r31final/backups --archive-dir var/drill/r31final/wal --bin-dir C:\pgsql16\bin
+$ python scripts/capture_live_whitelist.py --instance pgdrill-102057 --state-dir var/drill/native/state --work var/drill/native --backup-dir var/drill/native/backups --archive-dir var/drill/archive --bin-dir /opt/pg16/bin
 
-PG_BIN_DIR: C:\pgsql16\bin
-OK   initdb: initdb (PostgreSQL) 16.4
-OK   pg_ctl: pg_ctl (PostgreSQL) 16.4
-OK   pg_basebackup: pg_basebackup (PostgreSQL) 16.4
-OK   psql: psql (PostgreSQL) 16.4
-OK   pg_dump: pg_dump (PostgreSQL) 16.4
-OK   pg_restore: pg_restore (PostgreSQL) 16.4
+PG_BIN_DIR: /opt/pg16/bin
+OK   initdb: initdb (PostgreSQL) 16.16
+OK   pg_ctl: pg_ctl (PostgreSQL) 16.16
+OK   pg_basebackup: pg_basebackup (PostgreSQL) 16.16
+OK   psql: psql (PostgreSQL) 16.16
+OK   pg_dump: pg_dump (PostgreSQL) 16.16
+OK   pg_restore: pg_restore (PostgreSQL) 16.16
 ENV RESTORE_PG_HOST: 127.0.0.1
-ENV RESTORE_PG_PORT: 5434
+ENV RESTORE_PG_PORT: 5499
 ENV RESTORE_PG_USER: postgres
-ENV RESTORE_PG_BIN_DIR: C:\pgsql16\bin
-ENV RESTORE_PG_ARCHIVE_DIR: X:\var\drill\r31final\wal
+ENV RESTORE_PG_BIN_DIR: /opt/pg16/bin
+ENV RESTORE_PG_ARCHIVE_DIR: /opt/repo/var/drill/archive
 PREFLIGHT: OK
-SCREENSHOT_SIZE: 1180x487
-SCREENSHOT_BYTES: 24474
-SCREENSHOT_SHA256: 0805b175969ae681ff48d1a0ea1f4bfd490458ac38be241ced674a14d03bfce2
+SCREENSHOT_SIZE: 1180x495
+SCREENSHOT_BYTES: 76799
+SCREENSHOT_SHA256: c64a4931ae4d1a0a13a438cd83beaaac4e2d0a4ec9324566d13432c9d5f3d782
 # AC3 live whitelist evidence: whitelist written by pitr_restore --bastion-cidr
 # real PostgreSQL 16 instance, not a mock and not a hand-edited pg_hba.conf
-INSTANCE_SOURCE: reused pitr_restore-created instance pgdrill-100225
-INSTANCE: pgdrill-100225
-PORT: 5435
-PG_HBA_FILE: var/drill/r31final/state/instances/pgdrill-100225/data/pg_hba.conf
-WHITELIST_JSON: var/drill/r31final/state/instances/pgdrill-100225/whitelist.json
+INSTANCE_SOURCE: reused pitr_restore-created instance pgdrill-102057
+INSTANCE: pgdrill-102057
+PORT: 5434
+PG_HBA_FILE: var/drill/native/state/instances/pgdrill-102057/data/pg_hba.conf
+WHITELIST_JSON: var/drill/native/state/instances/pgdrill-102057/whitelist.json
 HBA_WRITTEN_BY: pitr_restore --bastion-cidr (before the server started)
 HBA_GATE_BEFORE_START: {'where': 'before-start', 'host_rules': 3, 'bastion_host_rules': 1, 'loopback_host_rules': 2, 'bastion': '10.20.5.0/24', 'host_address': '10.20.5.0/24', 'host_method': 'scram-sha-256', 'local_rules': 1, 'world_open': 0, 'weak_auth_lines': 0, 'verified': True}
 HBA_GATE_AFTER_START: {'where': 'after-start', 'host_rules': 3, 'bastion_host_rules': 1, 'loopback_host_rules': 2, 'bastion': '10.20.5.0/24', 'host_address': '10.20.5.0', 'host_method': 'scram-sha-256', 'local_rules': 0, 'world_open': 0, 'weak_auth_lines': 0, 'verified': True}
@@ -43,11 +43,11 @@ host	all	all	10.20.5.0/24		scram-sha-256
 PG_HBA_FRAGMENT_END
 
 QUERY: select rule_number, type, database, user_name, address, netmask, auth_method from pg_hba_file_rules where type = 'host' order by rule_number;
-HBA_FILE_SHOWN: var/drill/r31final/state/instances/pgdrill-100225/data/pg_hba.conf
+HBA_FILE_SHOWN: var/drill/native/state/instances/pgdrill-102057/data/pg_hba.conf
 
 PSQL_OUTPUT_START
 SQL> SHOW hba_file;
-var/drill/r31final/state/instances/pgdrill-100225/data/pg_hba.conf
+var/drill/native/state/instances/pgdrill-102057/data/pg_hba.conf
 SQL> select rule_number, type, database, user_name, address, netmask, auth_method from pg_hba_file_rules where type = 'host' order by rule_number;
 2|host|{all}|{all}|127.0.0.1|255.255.255.255|scram-sha-256
 3|host|{all}|{all}|::1|ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff|scram-sha-256
@@ -66,14 +66,14 @@ ASSERT_ALL_HOST_RULES_SCRAM: PASS
 ASSERT_NO_WORLD_OPEN: PASS
 ASSERT_WHITELIST_JSON_AGREES: PASS
 SCREENSHOT: docs/evidence/screenshots/78-ac3-live-instance.png
-SCREENSHOT_SIZE: 1180x487
-SCREENSHOT_BYTES: 24474
-SCREENSHOT_SHA256: 0805b175969ae681ff48d1a0ea1f4bfd490458ac38be241ced674a14d03bfce2
+SCREENSHOT_SIZE: 1180x495
+SCREENSHOT_BYTES: 76799
+SCREENSHOT_SHA256: c64a4931ae4d1a0a13a438cd83beaaac4e2d0a4ec9324566d13432c9d5f3d782
 RESULT: PASS
 EXIT=0
 
 RESULT: PASS
 EXIT=0
 
-ELAPSED_SECONDS=15.044
+ELAPSED_SECONDS=2.527
 EXIT=0
