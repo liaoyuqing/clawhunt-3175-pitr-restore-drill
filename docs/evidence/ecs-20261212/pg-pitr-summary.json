@@ -1,0 +1,70 @@
+{
+  "operation": "pitr_restore",
+  "env": "test",
+  "backend": "postgres",
+  "instance": "pgdrill-093326",
+  "target_time": {
+    "requested": "2026-12-12T09:33:25Z",
+    "utc": "2026-12-12T09:33:25Z",
+    "beijing": "2026-12-12T17:33:25+08:00",
+    "input": "2026-12-12T17:33:25.226559+08:00"
+  },
+  "base_backup": "base-20261212T093324Z",
+  "base_time": "2026-12-12T09:33:24Z",
+  "dry_run": false,
+  "dsn_masked": "postgresql://postgres:***@<pg-host>:5499/restore_drill_test_pgdrill_093326",
+  "whitelist": {
+    "allowed_cidrs": [
+      "10.20.5.0/24"
+    ],
+    "policy": "bastion-only",
+    "security_group": "sg-pgdrill-093326"
+  },
+  "status": "created",
+  "whitelist_file": "var/drill/native/state/instances/pgdrill-093326/whitelist.json",
+  "duration_seconds": 0.559,
+  "recovery": {
+    "mode": "native_wal",
+    "mechanism": "base backup + archived WAL replay to recovery_target_time",
+    "base_id": "base-20261212T093324Z",
+    "target_time": "2026-12-12T09:33:25Z",
+    "copy_seconds": 0.107,
+    "start_seconds": 0.315,
+    "promote_wait_seconds": 0.016,
+    "replay_seconds": 0.331,
+    "total_seconds": 0.438,
+    "in_recovery_after_start": false,
+    "recovered_at": "2026-12-12T09:33:27Z",
+    "server_version": "pg_ctl (PostgreSQL) 16.16",
+    "recovery_log": "recovery.log",
+    "recovery_lines": 8,
+    "whitelist_gate": {
+      "before_start": {
+        "where": "before-start",
+        "host_rules": 3,
+        "bastion_host_rules": 1,
+        "loopback_host_rules": 2,
+        "bastion": "10.20.5.0/24",
+        "host_address": "10.20.5.0/24",
+        "host_method": "scram-sha-256",
+        "local_rules": 1,
+        "world_open": 0,
+        "weak_auth_lines": 0,
+        "verified": true
+      },
+      "after_start": {
+        "where": "after-start",
+        "host_rules": 3,
+        "bastion_host_rules": 1,
+        "loopback_host_rules": 2,
+        "bastion": "10.20.5.0/24",
+        "host_address": "10.20.5.0",
+        "host_method": "scram-sha-256",
+        "local_rules": 0,
+        "world_open": 0,
+        "weak_auth_lines": 0,
+        "verified": true
+      }
+    }
+  }
+}

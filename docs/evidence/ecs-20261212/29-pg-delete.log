@@ -1,0 +1,7 @@
+$ python ops/restore/delete_instance.py --instance pgdrill-093326 --backend postgres --state-dir var/drill/native/state --backup-dir var/drill/native/backups
+
+DELETE_INSTANCE instance=pgdrill-093326 backend=postgres existed=true status=deleted
+COMMAND: pg_ctl -D var/drill/native/state/instances/pgdrill-093326/data -m fast stop; rm -rf var/drill/native/state/instances/pgdrill-093326
+
+ELAPSED_SECONDS=0.18
+EXIT=0
