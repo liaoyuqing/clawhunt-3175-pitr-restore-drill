@@ -759,6 +759,24 @@ def test_postgres_backend_end_to_end(tmp_path):
         "--out-json", str(tmp_path / "report.json"),
     ])
     report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert report["readonly"] is True
+    import psycopg
+    settings = load_settings(backend="postgres", env="test",
+                             state_dir=state, backup_dir=backups)
+    ro_provider = get_provider(settings, "postgres")
+    ro_adapter = ro_provider.adapter(name, readonly=True)
+    try:
+        for sql in (
+            "INSERT INTO orgs SELECT * FROM orgs LIMIT 0",
+            "UPDATE orgs SET id = id WHERE false",
+            "DELETE FROM orgs WHERE false",
+        ):
+            with pytest.raises(psycopg.errors.ReadOnlySqlTransaction) as caught:
+                ro_adapter.execute(sql)
+            print("READONLY_DML_REJECTED: " + sql.split()[0]
+                  + " " + type(caught.value).__name__)
+    finally:
+        ro_adapter.close()
     quiet(delete_instance.main, [
         "--instance", name, "--backend", "postgres",
         "--state-dir", str(state), "--backup-dir", str(backups),
@@ -769,6 +787,70 @@ def test_postgres_backend_end_to_end(tmp_path):
     ])
     assert code == 0
     assert report["verdict"] == "PASS"
+
+def test_verify_restore_uses_select_only(drill, monkeypatch):
+    """verify_restore never issues DML; queries are SELECT/read-only PRAGMA."""
+    inner = provider_for(drill)
+    executed = []
+    real_query = inner.adapter("source", readonly=True).query
+
+    def checked(sql, params=()):
+        head = sql.lstrip().split()[0].upper()
+        assert head in ("SELECT", "PRAGMA"), sql
+        if not str(sql).upper().startswith("PRAGMA"):
+            assert " FOR UPDATE" not in str(sql).upper(), sql
+        executed.append(sql)
+        return real_query(sql, params)
+
+    class SpyAdapter:
+        def __init__(self, real):
+            self.real = real
+            self.name = real.name
+            self.param = real.param
+            real.query = checked  # every query, including row_count/head_rows
+
+        def query(self, sql, params=()):
+            return self.real.query(sql, params)
+
+        def row_count(self, table):
+            return self.real.row_count(table)
+
+        def max_value(self, table, column):
+            return self.real.max_value(table, column)
+
+        def head_rows(self, table, columns, pk, limit):
+            return self.real.head_rows(table, columns, pk, limit)
+
+        def execute(self, *args, **kwargs):
+            raise AssertionError("verify_restore issued a write: " + str(args))
+
+        def executemany(self, *args, **kwargs):
+            raise AssertionError("verify_restore issued a write")
+
+        def exec_script(self, *args, **kwargs):
+            raise AssertionError("verify_restore issued a write")
+
+        def close(self):
+            self.real.close()
+
+    class SpyProvider:
+        backend = "sqlite"
+
+        def adapter(self, name, *, readonly=True):
+            return SpyAdapter(inner.adapter(name, readonly=readonly))
+
+    monkeypatch.setattr(verify_restore, "get_provider",
+                        lambda settings, backend: SpyProvider())
+    create_instance(drill, "drill-select")
+    code, report, _text = verify(drill, "drill-select")
+    assert code == 0
+    assert report["verdict"] == "PASS"
+    assert report["readonly"] is True
+    assert "READONLY: 1" in _text
+    print("VERIFY_MACHINE_LINE: READONLY: 1")
+    print("VERIFY_QUERIES_ALL_SELECT_OR_PRAGMA: " + str(len(executed)))
+    assert executed
+
 
 def test_quickstart_self_contained_sample():
     """examples/quickstart.py runs in a temp dir and prints the fixed contract."""

@@ -50,7 +50,7 @@ python scripts/offline_pitr_selftest.py
 ```text
 ops/restore/
   pitr_restore.sh        # 入口：恢复到新临时实例（--env / --target-time / --new-instance-name）
-  verify_restore.py     # 一致性校验：行数 / max(updated_at) / 前 1000 行哈希
+  verify_restore.py     # 一致性校验：行数 / max(updated_at) / 前 1000 行哈希；默认只读会话（--allow-write 才允许写）
   logical_restore.sh    # 入口：下载并解密逻辑 dump，恢复到临时库
   delete_instance.sh    # 入口：删除临时实例
   snapshot_source.py    # 演练前拍源实例快照
@@ -204,7 +204,7 @@ python scripts/pg_native_drill.py       # ③ 有 PG16 二进制的机器：自�
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志与截图
 # 可选：额外在可达的 PostgreSQL 上复跑（设置 RESTORE_PG_*），并在本机归档机上产真 -Fc：
 # RESTORE_FC_PG_PORT=55433 python scripts/run_evidence.py
-python -m pytest tests -ra              # 50 个用例，49 passed + 1 skipped（需 RESTORE_PG_* / PG16 归档）
+python -m pytest tests -ra              # 51 个用例，50 passed + 1 skipped（需 RESTORE_PG_* / PG16 归档）
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →

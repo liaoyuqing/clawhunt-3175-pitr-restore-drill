@@ -17,6 +17,7 @@ def machine_lines(report: dict) -> list:
     summary = report.get("summary", {})
     lines = [
         "VERDICT: " + str(report.get("verdict")),
+        "READONLY: " + ("1" if report.get("readonly", True) else "0"),
         "TABLES_CHECKED: " + str(summary.get("tables", 0)),
         "TABLES_PASSED: " + str(summary.get("passed", 0)),
         "TABLES_FAILED: " + str(summary.get("failed", 0)),

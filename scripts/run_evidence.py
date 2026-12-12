@@ -491,6 +491,8 @@ def drill_record(sqlite_run, pg_run, fc_run=None):
     add("| docs/evidence/71-sg-drift.log | 安全组导出 PASS + DRIFT 反例 |")
     add("| docs/evidence/72-cloud-api.log | mock 云 API 接口桩：创建/回读/删除 |")
     add("| docs/evidence/77-offline-pitr-selftest.log | 离线编排层自检：manifest/参数/配置/promote/删除 |")
+    add("| docs/evidence/78-ac3-live-whitelist.log | 真实 PG16 实例 pg_hba_file_rules（非 mock） |")
+    add("| docs/evidence/79-readonly-verify.log | 校验连接只读：verify 只发 SELECT，DML 被 ReadOnlySqlTransaction 拒绝 |")
     add("| docs/evidence/drill-record.md | 本文件 |")
     add("")
     return "\n".join(lines)
@@ -596,6 +598,10 @@ def write_ac_states(sqlite_run, pg_run, fc_run=None):
          + " kms_tamper_refused=" + str("KMS_WRAPPED_DEK_TAMPER_REFUSED: 1" in envelope_log)
          + " missing_unwrap_refused=" + str("KMS_MISSING_UNWRAP_REFUSED: 1" in envelope_log),
          "docs/evidence/12-envelope-kms.log"),
+        ("SAFE", "校验连接只读", "verify 只发 SELECT，DML 被只读事务拒绝",
+         "readonly_line=" + str("VERIFY_MACHINE_LINE: READONLY: 1" in read_log("79-readonly-verify.log"))
+         + " dml_rejected=" + str("READONLY_DML_REJECTED: DELETE ReadOnlySqlTransaction" in read_log("79-readonly-verify.log")),
+         "docs/evidence/79-readonly-verify.log"),
         ("ALL", "自动化测试", "全部通过",
          tests_line, "docs/evidence/tests.log"),
         ("ALL", "离线编排自检", "PASS 且 0 失败断言",
@@ -640,6 +646,11 @@ def main():
         "scripts/cloud_api_demo.py",
         "--screenshot", "docs/evidence/screenshots/73-ac3-cloud-sg.png",
     ])
+    if os.environ.get("RESTORE_PG_HOST"):
+        runner.run("79-readonly-verify.log", [
+            "-m", "pytest", "tests", "-q", "-s",
+            "-k", "select_only or postgres_backend",
+        ], title="# 校验连接只读证据（verify_restore 默认 read-only；需 RESTORE_PG_*）")
     write_ac_states(sqlite_run, pg_run, fc_run)
     print(record)
     tail = tests["output"].strip().splitlines()[-1]

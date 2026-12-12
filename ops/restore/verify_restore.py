@@ -43,6 +43,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--format", choices=("text", "json"), default="text")
     parser.add_argument("--head-rows", type=int, default=None,
                         help="override the per-table hashed row count")
+    parser.add_argument("--allow-write", action="store_true",
+                        help="allow DML on the restored instance; default is a read-only session")
     cli.add_settings_args(parser, backend_choices=BACKENDS, env_choices=("test", "staging", "prod"))
     return parser
 
@@ -63,7 +65,8 @@ def main(argv=None) -> int:
         tables_cfg = load_tables(None, head_rows_override=args.head_rows)
     settings = cli.settings_from(args)
     provider = get_provider(settings, settings.backend)
-    adapter = provider.adapter(args.instance)
+    readonly = not args.allow_write
+    adapter = provider.adapter(args.instance, readonly=readonly)
     try:
         actual = build_snapshot(
             adapter, tables_cfg,
@@ -78,6 +81,8 @@ def main(argv=None) -> int:
     report["generated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     report["target_instance"] = args.instance
     report["backend"] = provider.backend
+    report["readonly"] = readonly
+    report["write_allowed"] = bool(args.allow_write)
     report["snapshot"] = {
         "snapshot_id": expected.get("snapshot_id"),
         "captured_at": expected.get("captured_at"),

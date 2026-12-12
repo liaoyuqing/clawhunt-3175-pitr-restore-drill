@@ -41,7 +41,7 @@
 | --- | --- | --- | --- | --- |
 | 1 | 拍源实例快照（演练前基准） | `python ops/restore/snapshot_source.py --instance source --out var/drill/snapshot.json` | < 1 秒 | 0.169 秒 |
 | 2 | 试运行，只看计划不动数据 | `bash ops/restore/pitr_restore.sh --env test --target-time <TARGET> --new-instance-name <DRILL> --dry-run --json docs/evidence/dry-run.json` | < 1 秒 | 0.144 秒 |
-| 3 | **正式恢复**到新临时实例 | `bash ops/restore/pitr_restore.sh --env test --target-time <TARGET> --new-instance-name <DRILL> --json docs/evidence/pitr-summary.json` | 1–3 分钟（随数据量） | 0.532 秒 |
+| 3 | **正式恢复**到新临时实例 | `bash ops/restore/pitr_restore.sh --env test --target-time <TARGET> --new-instance-name <DRILL> --json docs/evidence/pitr-summary.json` | 1–3 分钟（随数据量） | 1.49 秒（SQLite 样例） |
 | 4 | 断言白名单只有堡垒机网段 | `python ops/restore/whitelist_check.py --file var/restore/instances/<DRILL>/whitelist.json` | < 1 秒 | 0.108 秒 |
 | 5 | 一致性校验（PASS 判据） | `python ops/restore/verify_restore.py --snapshot var/drill/snapshot.json --instance <DRILL> --out-json docs/evidence/verify-pass.json --out-md docs/evidence/verify-pass.md` | 1–5 分钟 | 0.326 秒 |
 | 6 | 负向演示：删 1 行 | `python ops/restore/drill_break.py --instance <DRILL> --table audit_events --mode delete-row` | < 1 秒 | 0.127 秒 |
@@ -101,16 +101,17 @@ python scripts/pg_native_drill.py
 - **计时起点**：执行步骤 3 的那一秒（人按下回车）。
 - **计时终点**：步骤 5 输出 `VERDICT: PASS`。
 - **判据**：终点 − 起点 ≤ 2 小时。超时视为演练不通过，需写复盘。
-- 参考量级：本次 test 环境 8 张表 / 1227 行审计日志，SQLite 恢复 0.532 秒、
-  校验 0.326 秒，全流程（含人工确认）约 3 分钟。PostgreSQL 16 原生 PITR 实测：
-  `copy_seconds` 2.421 + `start_seconds` 1.438 + `promote_wait_seconds` 0.734 =
-  `total_seconds` 4.593 秒（`replay_seconds` 2.172 = 1.438 + 0.734，不重复计入）；
-  `duration_seconds` 6.399 = 4.593 + 1.806 的 provider/进程开销；24 号外层 6.78 =
-  6.399 + 0.381 包装开销；另有一致性校验 1.081 秒；详见 `docs/evidence/drill-record.md`。
+- 参考量级（2026-12-12 实测，详见 `docs/evidence/drill-record.md`）：
+  **恢复动作** `copy_seconds` 1.969 + `start_seconds` 2.109 + `promote_wait_seconds` 0.172
+  = `total_seconds` 4.25 秒（`replay_seconds` 2.281 = 2.109 + 0.172，不重复计入）；
+  **恢复进程端到端** `duration_seconds` 5.909 = 4.25 + 1.659 的 provider/进程开销，
+  24 号外层 6.283 = 5.909 + 0.374 包装开销；**整轮编排墙钟** 10 步合计 28.275 秒
+  （另含约 1.5 秒进程/包装开销，实测 29.81 秒）。三个口径不是同一量级，不能相加：
+  恢复动作 4.25 秒只是整轮里的 24 号那一步。
 
 ### 4.1 演练实测与生产 RTO 的关系
 
-4.593 秒是**同机、同 PostgreSQL 版本、备份已在本地**时的恢复动作实测，**不含**审批、
+4.25 秒是**同机、同 PostgreSQL 版本、备份已在本地**时的恢复动作实测，**不含**审批、
 备份库取回、目标实例/网络准备、DNS/连接切换和业务验收，也不是生产 SLA。生产 RTO
 按下列分项预算计时，从“发起恢复”到“业务验收通过”：
 
@@ -126,7 +127,7 @@ python scripts/pg_native_drill.py
 | 余量 | 40 分钟 |
 | **合计** | **120 分钟（2 小时，含 40 分钟余量）** |
 
-演练实测只验证恢复动作本身，不能拿 4.593 秒与生产 RTO 直接比较；按生产口径演练时，
+演练实测只验证恢复动作本身，不能拿 4.25 秒与生产 RTO 直接比较；按生产口径演练时，
 必须按这张预算表计时并逐项记录实际值。
 
 ## 5. 一致性校验怎么判
@@ -145,6 +146,12 @@ python scripts/pg_native_drill.py
 - JSON + Markdown：`--out-json` / `--out-md`，供留档与工单附件。
 
 退出码即判据：0 = PASS，1 = FAIL。脚本化场景直接看退出码。
+
+**连接只读**：`verify_restore.py` 默认建只读会话（PostgreSQL 用
+`options=-c default_transaction_read_only=on`，SQLite 用 `mode=ro`），只发 SELECT 与只读
+`PRAGMA`；需要写时必须显式 `--allow-write`，默认禁用。只读会话下任何
+`INSERT/UPDATE/DELETE` 都被服务端拒绝（`ReadOnlySqlTransaction`），文本报告首行为
+`READONLY: 1`。实测见 `docs/evidence/79-readonly-verify.log`。
 
 ## 6. 失败处理
 

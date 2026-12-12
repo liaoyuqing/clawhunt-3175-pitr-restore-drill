@@ -1,7 +1,7 @@
-$ python ops/restore/delete_instance.py --instance logical-012248 --state-dir var/drill/state --backup-dir var/drill/backups
+$ python ops/restore/delete_instance.py --instance logical-022805 --state-dir var/drill/state --backup-dir var/drill/backups
 
-DELETE_INSTANCE instance=logical-012248 backend=sqlite existed=true status=deleted
-COMMAND: rm -rf "$RESTORE_STATE_DIR/instances/logical-012248"
+DELETE_INSTANCE instance=logical-022805 backend=sqlite existed=true status=deleted
+COMMAND: rm -rf "$RESTORE_STATE_DIR/instances/logical-022805"
 
-ELAPSED_SECONDS=0.149
+ELAPSED_SECONDS=0.141
 EXIT=0
