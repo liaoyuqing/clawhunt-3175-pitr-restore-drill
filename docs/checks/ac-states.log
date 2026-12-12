@@ -24,5 +24,5 @@ D2 | 密钥文件权限 | owner_only=1 且放宽后被拒 | owner_only=True refu
 D2 | KEK 策略 | 无默认、仓库内路径拒绝、KMS 优先 | result=True unset_refused=True repo_refused=True | docs/evidence/74-kek-policy.log
 D2 | RSTOR4 信封加密 | local/KMS 往返成功，wrapped DEK 篡改被拒 | result=True local_tamper_refused=True kms_tamper_refused=True missing_unwrap_refused=True | docs/evidence/12-envelope-kms.log
 SAFE | 校验连接只读 | verify 只发 SELECT，DML 被只读事务拒绝 | readonly_line=True dml_rejected=True | docs/evidence/79-readonly-verify.log
-ALL | 自动化测试 | 全部通过 | 61 passed, 1 skipped in 58.16s | docs/evidence/tests.log
+ALL | 自动化测试 | 全部通过 | 61 passed, 1 skipped in 31.64s | docs/evidence/tests.log
 ALL | 离线编排自检 | PASS 且 0 失败断言 | result=True failed=True | docs/evidence/77-offline-pitr-selftest.log
