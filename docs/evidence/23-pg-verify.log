@@ -1,4 +1,4 @@
-$ python ops/restore/verify_restore.py --snapshot var/drill/pg-snapshot.json --instance pgdrill-031234 --backend postgres --out-json docs/evidence/pg-verify.json --out-md docs/evidence/pg-verify.md --state-dir var/drill/pg-state --backup-dir var/drill/pg-backups
+$ python ops/restore/verify_restore.py --snapshot var/drill/pg-snapshot.json --instance pgdrill-034431 --backend postgres --out-json docs/evidence/pg-verify.json --out-md docs/evidence/pg-verify.md --state-dir var/drill/pg-state --backup-dir var/drill/pg-backups
 
 VERDICT: PASS
 READONLY: 1
@@ -12,24 +12,24 @@ TABLE sites row_count expected=8 actual=8 PASS
 TABLE sites max_updated_at expected=2026-11-20T01:00:00Z actual=2026-11-20T01:00:00Z PASS
 TABLE sites head_hash expected=sha256:448f794974bdf6f3b80bbe14b5c410ec3309950d99af451e4057acdbda7c8da1 actual=sha256:448f794974bdf6f3b80bbe14b5c410ec3309950d99af451e4057acdbda7c8da1 PASS
 TABLE members row_count expected=52 actual=52 PASS
-TABLE members max_updated_at expected=2026-12-12T02:33:13Z actual=2026-12-12T02:33:13Z PASS
-TABLE members head_hash expected=sha256:e108aa79b44e61363753b518e1aab19bdd725d1098f9d3861c22229bb96c4521 actual=sha256:e108aa79b44e61363753b518e1aab19bdd725d1098f9d3861c22229bb96c4521 PASS
+TABLE members max_updated_at expected=2026-12-12T03:04:54Z actual=2026-12-12T03:04:54Z PASS
+TABLE members head_hash expected=sha256:21ae661a15d2f2e3cdf61e68a5f06c5ae63b451ea8ed1b24c50a40146d9f70b9 actual=sha256:21ae661a15d2f2e3cdf61e68a5f06c5ae63b451ea8ed1b24c50a40146d9f70b9 PASS
 TABLE resources row_count expected=25 actual=25 PASS
-TABLE resources max_updated_at expected=2026-12-12T02:18:18Z actual=2026-12-12T02:18:18Z PASS
-TABLE resources head_hash expected=sha256:80d13d905be08eb7b7a4b837ba9ea2cbaba6df101ca5b19dea869bb76bbdfa2c actual=sha256:80d13d905be08eb7b7a4b837ba9ea2cbaba6df101ca5b19dea869bb76bbdfa2c PASS
+TABLE resources max_updated_at expected=2026-12-12T02:49:49Z actual=2026-12-12T02:49:49Z PASS
+TABLE resources head_hash expected=sha256:d160d39b7666df2dd5ebe1b4175668bc5ef47574ecc1ca4d287334bfc93bc765 actual=sha256:d160d39b7666df2dd5ebe1b4175668bc5ef47574ecc1ca4d287334bfc93bc765 PASS
 TABLE deals row_count expected=30 actual=30 PASS
-TABLE deals max_updated_at expected=2026-12-12T00:37:54Z actual=2026-12-12T00:37:54Z PASS
-TABLE deals head_hash expected=sha256:a43d766e714adadd47e86079f0c11c3d2917b0734cb95cb24cbe29ecb8245628 actual=sha256:a43d766e714adadd47e86079f0c11c3d2917b0734cb95cb24cbe29ecb8245628 PASS
+TABLE deals max_updated_at expected=2026-12-12T01:08:18Z actual=2026-12-12T01:08:18Z PASS
+TABLE deals head_hash expected=sha256:dd29e2137a725765bb69531cf7774ff8f4ab771b3405e33e77ecc1b0d5f0b079 actual=sha256:dd29e2137a725765bb69531cf7774ff8f4ab771b3405e33e77ecc1b0d5f0b079 PASS
 TABLE knowledge_docs row_count expected=20 actual=20 PASS
 TABLE knowledge_docs max_updated_at expected=2026-12-05T03:00:00Z actual=2026-12-05T03:00:00Z PASS
 TABLE knowledge_docs head_hash expected=sha256:fc79a949c80b58d6cd064c292656dc4869d222c0a0b7b01eccb9c60abe98eb40 actual=sha256:fc79a949c80b58d6cd064c292656dc4869d222c0a0b7b01eccb9c60abe98eb40 PASS
 TABLE audit_events row_count expected=1227 actual=1227 PASS
-TABLE audit_events max_updated_at expected=2026-12-11T23:10:19Z actual=2026-12-11T23:10:19Z PASS
-TABLE audit_events head_hash expected=sha256:1674060e235503325e3f9edc94e96588ac6accb6280802bf236c7f8df002d73b actual=sha256:1674060e235503325e3f9edc94e96588ac6accb6280802bf236c7f8df002d73b PASS
+TABLE audit_events max_updated_at expected=2026-12-11T23:39:44Z actual=2026-12-11T23:39:44Z PASS
+TABLE audit_events head_hash expected=sha256:af8bf245ce4036deb29191fa255a2bfb4cf8ebc0a80494ab2fe7873360c0e926 actual=sha256:af8bf245ce4036deb29191fa255a2bfb4cf8ebc0a80494ab2fe7873360c0e926 PASS
 TABLE ai_tools row_count expected=8 actual=8 PASS
 TABLE ai_tools max_updated_at expected=2026-12-07T01:00:00Z actual=2026-12-07T01:00:00Z PASS
 TABLE ai_tools head_hash expected=sha256:8b78094f8c99e03cb35a400779eefb54c47612ca1287fb5b52ed10035cc160a8 actual=sha256:8b78094f8c99e03cb35a400779eefb54c47612ca1287fb5b52ed10035cc160a8 PASS
 FAILED_TABLES: -
 
-ELAPSED_SECONDS=0.38
+ELAPSED_SECONDS=0.717
 EXIT=0

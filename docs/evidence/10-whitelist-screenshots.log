@@ -7,19 +7,19 @@ BROWSER: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
 SCREENSHOT_LAYOUT: 1180x1476
 SCREENSHOT: docs\evidence\screenshots\whitelist-json.png
 SCREENSHOT_SIZE: 1180x1476
-SCREENSHOT_BYTES: 31457
-SCREENSHOT_SOURCE: docs\evidence\whitelist.json sha256=467a6a4c09d2d4dc
+SCREENSHOT_BYTES: 31328
+SCREENSHOT_SOURCE: docs\evidence\whitelist.json sha256=269645bb2c6dcb1a
 SCREENSHOT_LAYOUT: 1180x487
 SCREENSHOT: docs\evidence\screenshots\whitelist-check.png
 SCREENSHOT_SIZE: 1180x487
-SCREENSHOT_BYTES: 22283
-SCREENSHOT_SOURCE: docs\evidence\whitelist.json sha256=467a6a4c09d2d4dc
+SCREENSHOT_BYTES: 22141
+SCREENSHOT_SOURCE: docs\evidence\whitelist.json sha256=269645bb2c6dcb1a
 SCREENSHOT_LAYOUT: 1180x487
 SCREENSHOT: docs\evidence\screenshots\pg-hba-fragment.png
 SCREENSHOT_SIZE: 1180x487
-SCREENSHOT_BYTES: 19494
-SCREENSHOT_SOURCE: docs\evidence\whitelist.json sha256=467a6a4c09d2d4dc
+SCREENSHOT_BYTES: 19344
+SCREENSHOT_SOURCE: docs\evidence\whitelist.json sha256=269645bb2c6dcb1a
 RESULT: 3 screenshots captured from docs\evidence\whitelist.json
 
-ELAPSED_SECONDS=10.715
+ELAPSED_SECONDS=11.696
 EXIT=0

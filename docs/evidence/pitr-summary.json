@@ -2,27 +2,27 @@
   "operation": "pitr_restore",
   "env": "test",
   "backend": "sqlite",
-  "instance": "drill-031218",
+  "instance": "drill-034413",
   "target_time": {
-    "requested": "2026-12-12T03:12:18Z",
-    "utc": "2026-12-12T03:12:18Z",
-    "beijing": "2026-12-12T11:12:18+08:00",
-    "input": "2026-12-12T11:12:18+08:00"
+    "requested": "2026-12-12T03:44:13Z",
+    "utc": "2026-12-12T03:44:13Z",
+    "beijing": "2026-12-12T11:44:13+08:00",
+    "input": "2026-12-12T11:44:13+08:00"
   },
   "base_backup": "20261210T030000Z",
   "base_time": "2026-12-10T03:00:00Z",
   "dry_run": false,
-  "dsn_masked": "sqlite:///instances/drill-031218/instance.db",
+  "dsn_masked": "sqlite:///instances/drill-034413/instance.db",
   "whitelist": {
     "allowed_cidrs": [
       "10.20.5.0/24"
     ],
     "policy": "bastion-only",
-    "security_group": "sg-drill-031218"
+    "security_group": "sg-drill-034413"
   },
   "status": "created",
-  "whitelist_file": "var\\drill\\state\\instances\\drill-031218\\whitelist.json",
-  "duration_seconds": 0.289,
+  "whitelist_file": "var\\drill\\state\\instances\\drill-034413\\whitelist.json",
+  "duration_seconds": 0.253,
   "replay": {
     "insert": 42,
     "update": 13,

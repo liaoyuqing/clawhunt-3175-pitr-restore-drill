@@ -1,14 +1,14 @@
-$ native recovery log var\drill\native\state\instances\pgdrill-031317\recovery.log
+$ native recovery log var\drill\native\state\instances\pgdrill-034546\recovery.log
 
 # INITDB_SOURCE: var/drill/native/source/data
 # PORT: 5434
 
-2026-12-12 11:13:20.749 CST [23368] LOG:  redo starts at 0/2000028
-2026-12-12 11:13:20.750 CST [23368] LOG:  consistent recovery state reached at 0/2000100
-2026-12-12 11:13:20.750 CST [32888] LOG:  database system is ready to accept read-only connections
-2026-12-12 11:13:20.778 CST [23368] LOG:  recovery stopping before commit of transaction 748, time 2026-12-12 11:13:15.745317+08
-2026-12-12 11:13:20.778 CST [23368] LOG:  redo done at 0/3001220 system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.02 s
-2026-12-12 11:13:20.799 CST [23368] LOG:  selected new timeline ID: 2
-2026-12-12 11:13:20.918 CST [32888] LOG:  database system is ready to accept connections
+2026-12-12 11:45:50.050 CST [50548] LOG:  redo starts at 0/2000028
+2026-12-12 11:45:50.051 CST [50548] LOG:  consistent recovery state reached at 0/2000100
+2026-12-12 11:45:50.051 CST [12896] LOG:  database system is ready to accept read-only connections
+2026-12-12 11:45:50.093 CST [50548] LOG:  recovery stopping before commit of transaction 748, time 2026-12-12 11:45:44.424213+08
+2026-12-12 11:45:50.093 CST [50548] LOG:  redo done at 0/3001220 system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.04 s
+2026-12-12 11:45:50.122 CST [50548] LOG:  selected new timeline ID: 2
+2026-12-12 11:45:50.302 CST [12896] LOG:  database system is ready to accept connections
 
 RECOVERY_EVIDENCE_LINES=7

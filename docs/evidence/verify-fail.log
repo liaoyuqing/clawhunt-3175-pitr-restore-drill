@@ -1,4 +1,4 @@
-$ python ops/restore/verify_restore.py --snapshot var/drill/snapshot.json --instance drill-031218 --out-json docs/evidence/verify-fail.json --out-md docs/evidence/verify-fail.md --state-dir var/drill/state --backup-dir var/drill/backups
+$ python ops/restore/verify_restore.py --snapshot var/drill/snapshot.json --instance drill-034413 --out-json docs/evidence/verify-fail.json --out-md docs/evidence/verify-fail.md --state-dir var/drill/state --backup-dir var/drill/backups
 
 VERDICT: FAIL
 READONLY: 1
@@ -12,24 +12,24 @@ TABLE sites row_count expected=8 actual=8 PASS
 TABLE sites max_updated_at expected=2026-11-20T01:00:00Z actual=2026-11-20T01:00:00Z PASS
 TABLE sites head_hash expected=sha256:448f794974bdf6f3b80bbe14b5c410ec3309950d99af451e4057acdbda7c8da1 actual=sha256:448f794974bdf6f3b80bbe14b5c410ec3309950d99af451e4057acdbda7c8da1 PASS
 TABLE members row_count expected=52 actual=52 PASS
-TABLE members max_updated_at expected=2026-12-12T02:32:57Z actual=2026-12-12T02:32:57Z PASS
-TABLE members head_hash expected=sha256:ac9001c7a538faf2ada41494e25ff53b4cc3a2238fd7b5a72840a2abfb37fc5c actual=sha256:ac9001c7a538faf2ada41494e25ff53b4cc3a2238fd7b5a72840a2abfb37fc5c PASS
+TABLE members max_updated_at expected=2026-12-12T03:04:36Z actual=2026-12-12T03:04:36Z PASS
+TABLE members head_hash expected=sha256:939cce2ebfff433ff70dcf4a771333bb4b08119f12ed9fa61c939d99be52e3e1 actual=sha256:939cce2ebfff433ff70dcf4a771333bb4b08119f12ed9fa61c939d99be52e3e1 PASS
 TABLE resources row_count expected=25 actual=25 PASS
-TABLE resources max_updated_at expected=2026-12-12T02:18:02Z actual=2026-12-12T02:18:02Z PASS
-TABLE resources head_hash expected=sha256:69fb7462b803c2e31ba5c0a453ccc6fbb8d61833ae903dcfd7a143056700b1df actual=sha256:69fb7462b803c2e31ba5c0a453ccc6fbb8d61833ae903dcfd7a143056700b1df PASS
+TABLE resources max_updated_at expected=2026-12-12T02:49:31Z actual=2026-12-12T02:49:31Z PASS
+TABLE resources head_hash expected=sha256:38fa6ed9bd90699fd07a26e0a5c6e008e9e18807f54b69b07656e10b8dd46ef9 actual=sha256:38fa6ed9bd90699fd07a26e0a5c6e008e9e18807f54b69b07656e10b8dd46ef9 PASS
 TABLE deals row_count expected=30 actual=30 PASS
-TABLE deals max_updated_at expected=2026-12-12T00:37:39Z actual=2026-12-12T00:37:39Z PASS
-TABLE deals head_hash expected=sha256:eca2261db1e63741067d2f0e63fc9a51d7265b7d5d7a331adc58569cc65aa3f2 actual=sha256:eca2261db1e63741067d2f0e63fc9a51d7265b7d5d7a331adc58569cc65aa3f2 PASS
+TABLE deals max_updated_at expected=2026-12-12T01:08:01Z actual=2026-12-12T01:08:01Z PASS
+TABLE deals head_hash expected=sha256:5188a47bb8965017582ff19cd5cf397c45ac854afc891cd9682831c265343fd7 actual=sha256:5188a47bb8965017582ff19cd5cf397c45ac854afc891cd9682831c265343fd7 PASS
 TABLE knowledge_docs row_count expected=20 actual=20 PASS
 TABLE knowledge_docs max_updated_at expected=2026-12-05T03:00:00Z actual=2026-12-05T03:00:00Z PASS
 TABLE knowledge_docs head_hash expected=sha256:fc79a949c80b58d6cd064c292656dc4869d222c0a0b7b01eccb9c60abe98eb40 actual=sha256:fc79a949c80b58d6cd064c292656dc4869d222c0a0b7b01eccb9c60abe98eb40 PASS
 TABLE audit_events row_count expected=1227 actual=1226 FAIL
-TABLE audit_events max_updated_at expected=2026-12-11T23:10:04Z actual=2026-12-11T23:10:04Z PASS
-TABLE audit_events head_hash expected=sha256:4a59d6b399f5eb4fa1492f65389af09c7e397c75a238d4a323574e5a22f34c12 actual=sha256:4a59d6b399f5eb4fa1492f65389af09c7e397c75a238d4a323574e5a22f34c12 PASS
+TABLE audit_events max_updated_at expected=2026-12-11T23:39:28Z actual=2026-12-11T23:39:28Z PASS
+TABLE audit_events head_hash expected=sha256:af6c423b2f4887c5dcfaf05876c40f66a1ed12fe2a043d5e5885db758beff57f actual=sha256:af6c423b2f4887c5dcfaf05876c40f66a1ed12fe2a043d5e5885db758beff57f PASS
 TABLE ai_tools row_count expected=8 actual=8 PASS
 TABLE ai_tools max_updated_at expected=2026-12-07T01:00:00Z actual=2026-12-07T01:00:00Z PASS
 TABLE ai_tools head_hash expected=sha256:8b78094f8c99e03cb35a400779eefb54c47612ca1287fb5b52ed10035cc160a8 actual=sha256:8b78094f8c99e03cb35a400779eefb54c47612ca1287fb5b52ed10035cc160a8 PASS
 FAILED_TABLES: audit_events
 
-ELAPSED_SECONDS=0.761
+ELAPSED_SECONDS=0.235
 EXIT=1

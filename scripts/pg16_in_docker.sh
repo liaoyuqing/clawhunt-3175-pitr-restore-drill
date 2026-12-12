@@ -58,7 +58,7 @@ docker run --rm --name "$NAME" $USER_ARGS \
     -e RESTORE_PG_BIN_DIR=/usr/lib/postgresql/16/bin \
     -e RESTORE_PG_DRILL_WORK=/work/var/drill/docker-native \
     -v "$HOST_ROOT:/work" -w /work \
-    "$IMAGE" python3 scripts/pg_native_drill.py --work var/drill/docker-native \
+    "$IMAGE" python3 ops/restore/pg_native_drill.py --work var/drill/docker-native \
     >"$LOG" 2>&1
 RC=$?
 set -e

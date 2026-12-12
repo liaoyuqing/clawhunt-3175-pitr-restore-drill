@@ -1,9 +1,9 @@
 $ pg_restore --list <decrypted payload of var/drill/fc-backups/bucket/test/pg-dump-2026-12-12.dump.enc>
 ; pg_restore pg_restore (PostgreSQL) 16.4
-; decrypted sha256 5b48c84ab8c828cf8204010a335978a5ad3010f9ef50ac5549f8759c7305a48e
+; decrypted sha256 2811bebe20033ebdae05a0e311f8f68a28e26fbacea4fe97372b0b7a9d23072b
 
 ;
-; Archive created at 2026-12-12 11:12:38
+; Archive created at 2026-12-12 11:44:37
 ;     dbname: archive_rig_test_source
 ;     TOC Entries: 28
 ;     Compression: none
@@ -17,29 +17,29 @@ $ pg_restore --list <decrypted payload of var/drill/fc-backups/bucket/test/pg-du
 ;
 ; Selected TOC Entries:
 ;
-222; 1259 23563 TABLE public ai_tools postgres
-221; 1259 23556 TABLE public audit_events postgres
-219; 1259 23542 TABLE public deals postgres
-220; 1259 23549 TABLE public knowledge_docs postgres
-217; 1259 23528 TABLE public members postgres
-215; 1259 23514 TABLE public orgs postgres
-218; 1259 23535 TABLE public resources postgres
-216; 1259 23521 TABLE public sites postgres
-4928; 0 23563 TABLE DATA public ai_tools postgres
-4927; 0 23556 TABLE DATA public audit_events postgres
-4925; 0 23542 TABLE DATA public deals postgres
-4926; 0 23549 TABLE DATA public knowledge_docs postgres
-4923; 0 23528 TABLE DATA public members postgres
-4921; 0 23514 TABLE DATA public orgs postgres
-4924; 0 23535 TABLE DATA public resources postgres
-4922; 0 23521 TABLE DATA public sites postgres
-4777; 2606 23569 CONSTRAINT public ai_tools ai_tools_pkey postgres
-4775; 2606 23562 CONSTRAINT public audit_events audit_events_pkey postgres
-4771; 2606 23548 CONSTRAINT public deals deals_pkey postgres
-4773; 2606 23555 CONSTRAINT public knowledge_docs knowledge_docs_pkey postgres
-4767; 2606 23534 CONSTRAINT public members members_pkey postgres
-4763; 2606 23520 CONSTRAINT public orgs orgs_pkey postgres
-4769; 2606 23541 CONSTRAINT public resources resources_pkey postgres
-4765; 2606 23527 CONSTRAINT public sites sites_pkey postgres
+222; 1259 24136 TABLE public ai_tools postgres
+221; 1259 24129 TABLE public audit_events postgres
+219; 1259 24115 TABLE public deals postgres
+220; 1259 24122 TABLE public knowledge_docs postgres
+217; 1259 24101 TABLE public members postgres
+215; 1259 24087 TABLE public orgs postgres
+218; 1259 24108 TABLE public resources postgres
+216; 1259 24094 TABLE public sites postgres
+4928; 0 24136 TABLE DATA public ai_tools postgres
+4927; 0 24129 TABLE DATA public audit_events postgres
+4925; 0 24115 TABLE DATA public deals postgres
+4926; 0 24122 TABLE DATA public knowledge_docs postgres
+4923; 0 24101 TABLE DATA public members postgres
+4921; 0 24087 TABLE DATA public orgs postgres
+4924; 0 24108 TABLE DATA public resources postgres
+4922; 0 24094 TABLE DATA public sites postgres
+4777; 2606 24142 CONSTRAINT public ai_tools ai_tools_pkey postgres
+4775; 2606 24135 CONSTRAINT public audit_events audit_events_pkey postgres
+4771; 2606 24121 CONSTRAINT public deals deals_pkey postgres
+4773; 2606 24128 CONSTRAINT public knowledge_docs knowledge_docs_pkey postgres
+4767; 2606 24107 CONSTRAINT public members members_pkey postgres
+4763; 2606 24093 CONSTRAINT public orgs orgs_pkey postgres
+4769; 2606 24114 CONSTRAINT public resources resources_pkey postgres
+4765; 2606 24100 CONSTRAINT public sites sites_pkey postgres
 
 EXIT=0

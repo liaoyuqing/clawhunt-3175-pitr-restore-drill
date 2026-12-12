@@ -633,7 +633,7 @@ def main():
     sqlite_run["steps"] = list(runner.steps)
     runner.run("quickstart.log", ["examples/quickstart.py"],
                title="# 逻辑演示，非 AC1 证据（SQLite，无 PostgreSQL）")
-    runner.run("77-offline-pitr-selftest.log", ["scripts/offline_pitr_selftest.py"])
+    runner.run("77-offline-pitr-selftest.log", ["ops/restore/offline_pitr_selftest.py"])
     pg_run = drill_postgres(runner)
     fc_run = drill_fc_rig(runner)
     record = drill_record(sqlite_run, pg_run, fc_run)

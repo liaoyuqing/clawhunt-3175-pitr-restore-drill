@@ -1,7 +1,7 @@
-$ python ops/restore/delete_instance.py --instance drill-031218 --state-dir var/drill/state --backup-dir var/drill/backups
+$ python ops/restore/delete_instance.py --instance drill-034413 --state-dir var/drill/state --backup-dir var/drill/backups
 
-DELETE_INSTANCE instance=drill-031218 backend=sqlite existed=true status=deleted
-COMMAND: rm -rf "$RESTORE_STATE_DIR/instances/drill-031218"
+DELETE_INSTANCE instance=drill-034413 backend=sqlite existed=true status=deleted
+COMMAND: rm -rf "$RESTORE_STATE_DIR/instances/drill-034413"
 
-ELAPSED_SECONDS=0.12
+ELAPSED_SECONDS=0.146
 EXIT=0

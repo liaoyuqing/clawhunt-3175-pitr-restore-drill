@@ -27,10 +27,12 @@ python examples/quickstart.py
 另有一个**不启动 PostgreSQL 的编排层自检**，同样只依赖 Python 标准库（秒级）：
 
 ```bash
-python scripts/offline_pitr_selftest.py
+python ops/restore/offline_pitr_selftest.py
 # OFFLINE_PITR_SELFTEST: PASS
-# ASSERT_COUNT: 26  ASSERT_PASSED: 26  ASSERT_FAILED: 0
+# ASSERT_COUNT: 35  ASSERT_PASSED: 35  ASSERT_FAILED: 0
 ```
+
+`scripts/` 下保留了同名薄封装（`runpy` 转调 `ops/restore/` 里的实现），旧命令仍可用。
 
 `source_rows=8` 表示 8 张表都建表并写入，`TABLES_CHECKED` 也恒为 8（**不是 4 表**；
 若看到 4 说明没有加载表清单，不是本工具行为）：有 `ops/restore/tables.yml` 时优先用它，
@@ -65,8 +67,8 @@ docs/
 examples/quickstart.py  # 零前置最小样例（临时目录自建库，独立入口）
 scripts/run_evidence.py # 一键复跑整场演练并重建证据
 scripts/preflight_pg.py         # PG16 六二进制/版本/env 预检，缺失非 0
-scripts/pg_native_drill.py     # AC1 一键原生演练（建源→备份→漂移→恢复→校验→删源）
-scripts/offline_pitr_selftest.py # 秒级编排层自检（无 PG/Docker，非物理回放证据）
+ops/restore/pg_native_drill.py     # AC1 一键原生演练（建源→备份→漂移→恢复→校验→删源；scripts/ 同名薄封装转调）
+ops/restore/offline_pitr_selftest.py # 秒级编排层自检（无 PG/Docker，非物理回放证据；scripts/ 同名薄封装转调）
 docs/docker/pg16-drill/Dockerfile # PG16 容器（镜像 digest 固定）
 scripts/pg16_in_docker.sh      # 容器内真实 PG16 演练（Docker 一键复跑 AC1）
 scripts/mock_cloud_api.py      # AC3 云 API 接口桩（POST/GET/DELETE /instances）
@@ -117,7 +119,7 @@ provider 层把「云控制面」与「数据面」分开，同一套校验逻�
 | `ops/restore/rlib/providers/cloud_stub.py` `_create_backend()` | 只记一条 `rds:RestoreDBInstanceToPointInTime` 调用记录 | 真正调托管服务的按时间点恢复接口（该接口本身即 WAL/PITR 恢复） |
 | `_delete_backend()` / `delete_command()` | 删库 / 打印删除命令 | 删实例 / 打印托管服务的删除命令 |
 
-本地已验证：`scripts/pg_native_drill.py` 用 PG16 的 `pg_basebackup` + 归档 WAL + `recovery_target_time`
+本地已验证：`ops/restore/pg_native_drill.py` 用 PG16 的 `pg_basebackup` + 归档 WAL + `recovery_target_time`
 跑通整条链（主台账见 `docs/evidence/drill-record.md`）。云控制面仍无凭据与 API，故云后端只留契约。
 
 `pg_native_drill.py` 在干净机器上不设路径即可运行，默认工作目录 `var/drill/native`、源
@@ -205,9 +207,9 @@ python scripts/check_dump_container.py --dump var/drill/pg-backups/bucket/test/p
 ```bash
 pip install -r requirements.txt
 python examples/quickstart.py           # 零前置最小样例（脚本内约 0.1 秒）
-python scripts/offline_pitr_selftest.py # ① 编排层自检（无 PG/Docker，秒级）
+python ops/restore/offline_pitr_selftest.py # ① 编排层自检（无 PG/Docker，秒级）
 sh scripts/pg16_in_docker.sh            # ② 容器内 PG16 真实演练（需 Docker + 拉一次镜像）
-python scripts/pg_native_drill.py       # ③ 有 PG16 二进制的机器：自动 initdb 建源、随机端口，不预置集群/凭据
+python ops/restore/pg_native_drill.py   # ③ 有 PG16 二进制的机器：自动 initdb 建源、随机端口，不预置集群/凭据
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志与截图
 # 可选：额外在可达的 PostgreSQL 上复跑（设置 RESTORE_PG_*），并在本机归档机上产真 -Fc：
 # RESTORE_FC_PG_PORT=55433 python scripts/run_evidence.py

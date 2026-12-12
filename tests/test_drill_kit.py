@@ -947,7 +947,7 @@ def test_native_manifest_selects_only_physical_backups(tmp_path):
 
 def test_offline_pitr_selftest_exercises_the_real_orchestration(tmp_path):
     """The stdlib-only self-test must pass without PostgreSQL or Docker."""
-    script = ROOT / "scripts" / "offline_pitr_selftest.py"
+    script = ROOT / "ops" / "restore" / "offline_pitr_selftest.py"
     proc = subprocess.run([sys.executable, str(script)], cwd=str(ROOT),
                           capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=120)
@@ -987,10 +987,10 @@ def test_native_recovery_config_is_absolute_and_promotes(tmp_path):
                         and os.environ.get("RESTORE_PG_BIN_DIR")),
                     reason="native WAL PITR needs a PostgreSQL 16 source: set "
                            "RESTORE_PG_ARCHIVE_DIR and RESTORE_PG_BIN_DIR, then run "
-                           "scripts/pg_native_drill.py")
+                           "ops/restore/pg_native_drill.py")
 def test_native_wal_pitr_drill(tmp_path):
     """Full physical PITR when a live PG16 source and WAL archive are provided."""
-    script = ROOT / "scripts" / "pg_native_drill.py"
+    script = ROOT / "ops" / "restore" / "pg_native_drill.py"
     env = dict(os.environ)
     env.setdefault("RESTORE_PG_WORK", str(tmp_path / "native"))
     proc = subprocess.run([sys.executable, str(script)], cwd=str(ROOT), env=env,
@@ -1112,7 +1112,7 @@ def test_cloud_stub_needs_the_simulated_flag(tmp_path):
 
 def test_native_drill_help_documents_default_dirs_and_fallbacks():
     """--help must expose the work/archive defaults and the explicit logical flag."""
-    proc = subprocess.run([sys.executable, "scripts/pg_native_drill.py", "--help"],
+    proc = subprocess.run([sys.executable, "ops/restore/pg_native_drill.py", "--help"],
                           cwd=str(ROOT), capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=60)
     assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -1155,7 +1155,7 @@ def test_native_drill_refuses_missing_pg_without_silent_fallback(tmp_path):
     """An explicit bad bin dir must exit non-zero, not replay a dump."""
     work = tmp_path / "native"
     proc = subprocess.run(
-        [sys.executable, "scripts/pg_native_drill.py", "--work", str(work),
+        [sys.executable, "ops/restore/pg_native_drill.py", "--work", str(work),
          "--bin-dir", str(tmp_path / "no-pg16")],
         cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8",
         errors="replace", timeout=60)

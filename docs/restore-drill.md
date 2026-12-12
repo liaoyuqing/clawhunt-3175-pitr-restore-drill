@@ -84,7 +84,7 @@ quickstart 与 PG 原生演练都按**全量 8 张表**建表并校验，`TABLES
 干净机器上不需要先设任何路径，直接：
 
 ```bash
-python scripts/pg_native_drill.py
+python ops/restore/pg_native_drill.py
 ```
 
 默认目录（相对仓库根，脚本自动创建）：
@@ -281,7 +281,7 @@ python scripts/cloud_api_demo.py --screenshot docs/evidence/screenshots/73-ac3-c
 写入 `pg_hba.conf` 并自检，第 78 步 `apply-whitelist` 再读回服务端 `pg_hba_file_rules` 实拍。
 
 ```bash
-python scripts/pg_native_drill.py     # 全链自动带 --bastion-cidr 10.20.5.0/24，含第 78 步
+python ops/restore/pg_native_drill.py # 全链自动带 --bastion-cidr 10.20.5.0/24，含第 78 步
 # 或复用已有实例单独取证：
 python scripts/capture_live_whitelist.py --instance <DRILL> \
   --state-dir var/drill/native/state --backup-dir var/drill/native/backups
@@ -397,9 +397,9 @@ PASSWORD/ADMIN_DB/DB_PREFIX`）指向这台归档机，跑 30~36 步：建源数
 
 | 层 | 命令 | 前置 | 证明什么 | 证据 |
 | --- | --- | --- | --- | --- |
-| ① 离线编排自检 | `python scripts/offline_pitr_selftest.py` | 仅 Python 标准库 | 真实调用 `pitr_restore.py` 编排层：manifest 选择、pg_basebackup 参数、`restore_command`/`recovery.signal`/`recovery_target_time`、promote、verify、删除命令 | `docs/evidence/77-offline-pitr-selftest.log` |
+| ① 离线编排自检 | `python ops/restore/offline_pitr_selftest.py` | 仅 Python 标准库 | 真实调用 `pitr_restore.py` 编排层：manifest 选择、pg_basebackup 参数、`restore_command`/`recovery.signal`/`recovery_target_time`、promote、verify、删除命令 | `docs/evidence/77-offline-pitr-selftest.log` |
 | ② 容器内 PG16 | `sh scripts/pg16_in_docker.sh` | Docker + 拉一次 `postgres:16.4-bookworm` 镜像 | 在固定 digest 的 PG16 容器里跑完整原生演练 | 容器内 `20`~`30` 日志；镜像 digest 见 Dockerfile |
-| ③ 有 PG16 二进制的机器 | `python scripts/pg_native_drill.py` | 本机 PG16（自动探测或 `RESTORE_PG_BIN_DIR`）；自动 `initdb` 建源、随机端口，不预置集群/凭据 | 同 ②，直接使用宿主二进制 | `docs/evidence/25/26` 与 drill-record |
+| ③ 有 PG16 二进制的机器 | `python ops/restore/pg_native_drill.py` | 本机 PG16（自动探测或 `RESTORE_PG_BIN_DIR`）；自动 `initdb` 建源、随机端口，不预置集群/凭据 | 同 ②，直接使用宿主二进制 | `docs/evidence/25/26` 与 drill-record |
 
 ②需要 Docker 与网络拉镜像（一次性，之后离线复用本地镜像）；`pg16_in_docker.sh` 只用固定
 digest 的镜像，不在容器里安装 PostgreSQL，也不回退 SQLite。①是确定性代码路径自检，

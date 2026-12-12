@@ -1,10 +1,10 @@
 # Restore consistency report
 
 - verdict: **FAIL**
-- generated_at: 2026-12-12T03:12:32Z
-- target_instance: drill-031218 (sqlite)
-- snapshot_id: 8e082f2d5f38447a
-- snapshot_captured_at: 2026-12-12T03:12:18Z
+- generated_at: 2026-12-12T03:44:29Z
+- target_instance: drill-034413 (sqlite)
+- snapshot_id: 9bf98f2c82244ccb
+- snapshot_captured_at: 2026-12-12T03:44:14Z
 - snapshot_source: source
 - tables_checked: 8 (passed 7, failed 1)
 
@@ -12,11 +12,11 @@
 | --- | --- | --- | --- | --- |
 | orgs | 6 / 6 | 2026-11-09T23:00:00Z / 2026-11-09T23:00:00Z | sha256:2dbfca5613d... / sha256:2dbfca5613d... | **PASS** |
 | sites | 8 / 8 | 2026-11-20T01:00:00Z / 2026-11-20T01:00:00Z | sha256:448f794974b... / sha256:448f794974b... | **PASS** |
-| members | 52 / 52 | 2026-12-12T02:32:57Z / 2026-12-12T02:32:57Z | sha256:ac9001c7a53... / sha256:ac9001c7a53... | **PASS** |
-| resources | 25 / 25 | 2026-12-12T02:18:02Z / 2026-12-12T02:18:02Z | sha256:69fb7462b80... / sha256:69fb7462b80... | **PASS** |
-| deals | 30 / 30 | 2026-12-12T00:37:39Z / 2026-12-12T00:37:39Z | sha256:eca2261db1e... / sha256:eca2261db1e... | **PASS** |
+| members | 52 / 52 | 2026-12-12T03:04:36Z / 2026-12-12T03:04:36Z | sha256:939cce2ebff... / sha256:939cce2ebff... | **PASS** |
+| resources | 25 / 25 | 2026-12-12T02:49:31Z / 2026-12-12T02:49:31Z | sha256:38fa6ed9bd9... / sha256:38fa6ed9bd9... | **PASS** |
+| deals | 30 / 30 | 2026-12-12T01:08:01Z / 2026-12-12T01:08:01Z | sha256:5188a47bb89... / sha256:5188a47bb89... | **PASS** |
 | knowledge_docs | 20 / 20 | 2026-12-05T03:00:00Z / 2026-12-05T03:00:00Z | sha256:fc79a949c80... / sha256:fc79a949c80... | **PASS** |
-| audit_events | 1227 / 1226 | 2026-12-11T23:10:04Z / 2026-12-11T23:10:04Z | sha256:4a59d6b399f... / sha256:4a59d6b399f... | **FAIL** |
+| audit_events | 1227 / 1226 | 2026-12-11T23:39:28Z / 2026-12-11T23:39:28Z | sha256:af6c423b2f4... / sha256:af6c423b2f4... | **FAIL** |
 | ai_tools | 8 / 8 | 2026-12-07T01:00:00Z / 2026-12-07T01:00:00Z | sha256:8b78094f8c9... / sha256:8b78094f8c9... | **PASS** |
 
 Failed tables: audit_events

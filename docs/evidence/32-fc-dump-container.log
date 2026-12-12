@@ -1,34 +1,34 @@
-$ python scripts/check_dump_container.py --dump var/drill/fc-backups/bucket/test/pg-dump-2026-12-12.dump.enc --key-file E:\Temp\clawhunt-3175-secrets-v2zu22m_\dump.key --work-dir var/drill --list-log docs/evidence/pg-restore-list.log
+$ python scripts/check_dump_container.py --dump var/drill/fc-backups/bucket/test/pg-dump-2026-12-12.dump.enc --key-file E:\Temp\clawhunt-3175-secrets-l9j0rovd\dump.key --work-dir var/drill --list-log docs/evidence/pg-restore-list.log
 
 OBJECT_FILE: var/drill/fc-backups/bucket/test/pg-dump-2026-12-12.dump.enc
 OBJECT_BYTES: 316757
-OBJECT_SHA256: e1e78f093378ea4c609efdf1173f973bbebb1b4dcc54654707b6c1f91c24c192
+OBJECT_SHA256: 42333fd88250f5abb41d4b1f2ce661a193a04901c57977cc0ff7bbb8ae828a57
 OBJECT_MAGIC: RSTOR4
-OBJECT_KEY_ID: local:8032e283
+OBJECT_KEY_ID: local:7fdcd181
 OBJECT_WRAPPED_DEK_BYTES: 62
 OBJECT_HEADER_BYTES: 100
 DUMP_FILE: var/drill/fc-backups/bucket/test/pg-dump-2026-12-12.dump.enc
 DUMP_BYTES: 316641
-DUMP_SHA256: 5b48c84ab8c828cf8204010a335978a5ad3010f9ef50ac5549f8759c7305a48e
+DUMP_SHA256: 2811bebe20033ebdae05a0e311f8f68a28e26fbacea4fe97372b0b7a9d23072b
 DUMP_MAGIC: PGDMP
 DUMP_HEADER_HEX: 50 47 44 4D 50 01 0F 00 04 08 01
 DUMP_ARCHIVE: pg_dump archive v1.15-0 CUSTOM int=4 off=8 bytes=316641
-KEY_SOURCE: file:E:\Temp\clawhunt-3175-secrets-v2zu22m_\dump.key (sha256:ce7089c4d7d09feb)
+KEY_SOURCE: file:E:\Temp\clawhunt-3175-secrets-l9j0rovd\dump.key (sha256:ce7089c4d7d09feb)
 SEALED_FILE: var\drill\dump-container.check.enc
 SEALED_MAGIC: RSTOR4
 SEALED_BYTES: 316757
-SEALED_SHA256: d7d1ec03ad5c5771e178bcb0c2c540955262a1d76c94267d2a7fccaf1354aec4
-SEALED_KEY_ID: local:8032e283
+SEALED_SHA256: 53a493c49a63c6734aef2af5f0f0316b1af0f9fbaebe919e237f6503b03b8d8e
+SEALED_KEY_ID: local:7fdcd181
 SEALED_WRAPPED_DEK_BYTES: 62
 SEALED_HEADER_BYTES: 100
 DECRYPTED_BYTES: 316641
-DECRYPTED_SHA256: 5b48c84ab8c828cf8204010a335978a5ad3010f9ef50ac5549f8759c7305a48e
+DECRYPTED_SHA256: 2811bebe20033ebdae05a0e311f8f68a28e26fbacea4fe97372b0b7a9d23072b
 ROUNDTRIP_BYTES_EQUAL: 1
 PG_RESTORE: pg_restore (PostgreSQL) 16.4
 PG_RESTORE_LIST_EXIT: 0
 PG_RESTORE_LIST_LOG: docs\evidence\pg-restore-list.log
 PG_RESTORE_TOC_ENTRIES: 24
-PG_RESTORE_HEADER: Archive created at 2026-12-12 11:12:38
+PG_RESTORE_HEADER: Archive created at 2026-12-12 11:44:37
 PG_RESTORE_HEADER: dbname: archive_rig_test_source
 PG_RESTORE_HEADER: TOC Entries: 28
 PG_RESTORE_HEADER: Compression: none
@@ -41,5 +41,5 @@ PG_RESTORE_HEADER: Dumped by pg_dump version: 16.4
 PG_RESTORE_HEADER: Selected TOC Entries:
 RESULT: decrypted payload lists 24 TOC entries as a pg_dump v1.15-0 archive
 
-ELAPSED_SECONDS=0.31
+ELAPSED_SECONDS=0.334
 EXIT=0
