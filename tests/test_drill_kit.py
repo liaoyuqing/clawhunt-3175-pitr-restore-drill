@@ -41,7 +41,7 @@ from rlib.timeutil import TimeParseError, iso_utc, parse_target_time, utc_now  #
 from rlib.whitelist import assert_bastion_only  # noqa: E402
 
 DUMP_PASS = "unit-test-passphrase"
-BASTION = "10.20.30.0/24"
+BASTION = "10.20.5.0/24"
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -264,10 +264,10 @@ def test_whitelist_contains_only_the_bastion_subnet(drill):
     assert [rule["source"] for rule in ingress] == [BASTION]
     assert summary["whitelist"]["allowed_cidrs"] == [BASTION]
     with pytest.raises(WhitelistError):
-        assert_bastion_only(["10.20.30.0/24", "0.0.0.0/0"], [BASTION])
+        assert_bastion_only(["10.20.5.0/24", "0.0.0.0/0"], [BASTION])
     with pytest.raises(WhitelistError):
         assert_bastion_only([], [BASTION])
-    assert assert_bastion_only(["10.20.30.7/32"], [BASTION]) == ["10.20.30.7/32"]
+    assert assert_bastion_only(["10.20.5.7/32"], [BASTION]) == ["10.20.5.7/32"]
 
 
 def test_pitr_rejects_a_non_bastion_whitelist(drill):
@@ -997,6 +997,20 @@ def test_native_source_help_documents_fresh_initdb_and_auto_port():
     assert "auto-select" in proc.stdout
     assert "5434" in proc.stdout
     assert "never the common 5433" in proc.stdout
+
+
+def test_capture_live_whitelist_help_documents_real_pg16_and_outputs():
+    """The AC3 live capture must advertise the real instance path and no mock fallback."""
+    proc = subprocess.run(
+        [sys.executable, "scripts/capture_live_whitelist.py", "--help"],
+        cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8",
+        errors="replace", timeout=60)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    help_text = " ".join(proc.stdout.split()).replace("- ", "-")
+    assert "never a mock image" in help_text
+    assert "78-ac3-live-whitelist.log" in help_text
+    assert "78-ac3-live-instance.png" in help_text
+    assert "--keep" in help_text
 
 
 def test_native_drill_refuses_missing_pg_without_silent_fallback(tmp_path):

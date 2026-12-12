@@ -72,6 +72,7 @@ scripts/pg16_in_docker.sh      # 容器内真实 PG16 演练（Docker 一键复�
 scripts/mock_cloud_api.py      # AC3 云 API 接口桩（POST/GET/DELETE /instances）
 scripts/cloud_api_demo.py      # 创建→回读 SG→断言→删除，可拍 73 截图
 scripts/capture_whitelist.py    # headless 浏览器把真实白名单与真实校验输出拍成 PNG
+scripts/capture_live_whitelist.py # 从最近 base backup 起真实 PG16 实例，拍 78 号 pg_hba 取证
 scripts/check_dump_container.py # 解封 RSTOR4 信封，确认内层是 pg_dump -Fc 并跑 pg_restore --list
 scripts/check_key_file.py       # 验证口令文件仅属主可读、放宽权限后会被拒绝
 scripts/security_selfcheck.py   # 密钥/实例隔离、gitignore、0700/0600 与 cleanup 自检
@@ -146,7 +147,7 @@ provider 层把「云控制面」与「数据面」分开，同一套校验逻�
 RESTORE_BACKEND=sqlite|postgres|cloud
 RESTORE_STATE_DIR=var/restore          # 临时实例落盘位置
 RESTORE_BACKUP_DIR=backups             # 基础备份与桶镜像
-RESTORE_BASTION_CIDRS=10.20.30.0/24    # 允许的堡垒机网段（逗号分隔）
+RESTORE_BASTION_CIDRS=10.20.5.0/24     # 允许的堡垒机网段（逗号分隔）
 RESTORE_RETENTION_DAYS=7               # 可恢复窗口
 RESTORE_HEAD_ROWS=1000                 # 每表哈希行数
 RESTORE_PG_HOST / RESTORE_PG_PORT / RESTORE_PG_USER / RESTORE_PG_PASSWORD / RESTORE_PG_ADMIN_DB
@@ -203,7 +204,7 @@ python scripts/pg_native_drill.py       # ③ 有 PG16 二进制的机器：自�
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志与截图
 # 可选：额外在可达的 PostgreSQL 上复跑（设置 RESTORE_PG_*），并在本机归档机上产真 -Fc：
 # RESTORE_FC_PG_PORT=55433 python scripts/run_evidence.py
-python -m pytest tests -ra              # 49 个用例，48 passed + 1 skipped（需 RESTORE_PG_* / PG16 归档）
+python -m pytest tests -ra              # 50 个用例，49 passed + 1 skipped（需 RESTORE_PG_* / PG16 归档）
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →

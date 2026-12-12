@@ -380,7 +380,7 @@ def drill_record(sqlite_run, pg_run, fc_run=None):
     add(row("RTO 目标", "不超过 2 小时，本次远低于上限"))
     add(row("校验结果", report["verdict"] + "（" + str(report["summary"]["passed"])
              + "/" + str(report["summary"]["tables"]) + " 张表通过）"))
-    add(row("白名单", "仅堡垒机网段 10.20.30.0/24"))
+    add(row("白名单", "仅堡垒机网段 10.20.5.0/24"))
     add(row("失败演示", "删除 1 行后 " + failed["verdict"] + "，指出表名 "
              + ", ".join(failed["failed_tables"])))
     add("")

@@ -2,39 +2,39 @@
   "operation": "pitr_restore",
   "env": "test",
   "backend": "postgres",
-  "instance": "pgdrill-003532",
+  "instance": "pgdrill-012420",
   "target_time": {
-    "requested": "2026-12-12T00:35:30Z",
-    "utc": "2026-12-12T00:35:30Z",
-    "beijing": "2026-12-12T08:35:30+08:00",
-    "input": "2026-12-12T08:35:30.718528+08:00"
+    "requested": "2026-12-12T01:24:18Z",
+    "utc": "2026-12-12T01:24:18Z",
+    "beijing": "2026-12-12T09:24:18+08:00",
+    "input": "2026-12-12T09:24:18.884365+08:00"
   },
-  "base_backup": "base-20261212T003527Z",
-  "base_time": "2026-12-12T00:35:29Z",
+  "base_backup": "base-20261212T012415Z",
+  "base_time": "2026-12-12T01:24:17Z",
   "dry_run": false,
-  "dsn_masked": "postgresql://postgres:***@<pg-host>:5434/restore_drill_test_pgdrill_003532",
+  "dsn_masked": "postgresql://postgres:***@<pg-host>:5434/restore_drill_test_pgdrill_012420",
   "whitelist": {
     "allowed_cidrs": [
-      "10.20.30.0/24"
+      "10.20.5.0/24"
     ],
     "policy": "bastion-only",
-    "security_group": "sg-pgdrill-003532"
+    "security_group": "sg-pgdrill-012420"
   },
   "status": "created",
-  "whitelist_file": "var\\drill\\native\\state\\instances\\pgdrill-003532\\whitelist.json",
-  "duration_seconds": 4.88,
+  "whitelist_file": "var\\drill\\native\\state\\instances\\pgdrill-012420\\whitelist.json",
+  "duration_seconds": 4.249,
   "recovery": {
     "mode": "native_wal",
     "mechanism": "base backup + archived WAL replay to recovery_target_time",
-    "base_id": "base-20261212T003527Z",
-    "target_time": "2026-12-12T00:35:30Z",
-    "copy_seconds": 1.297,
-    "start_seconds": 1.297,
-    "promote_wait_seconds": 0.703,
-    "replay_seconds": 2.0,
-    "total_seconds": 3.297,
+    "base_id": "base-20261212T012415Z",
+    "target_time": "2026-12-12T01:24:18Z",
+    "copy_seconds": 1.11,
+    "start_seconds": 1.031,
+    "promote_wait_seconds": 0.672,
+    "replay_seconds": 1.703,
+    "total_seconds": 2.813,
     "in_recovery_after_start": false,
-    "recovered_at": "2026-12-12T00:35:37Z",
+    "recovered_at": "2026-12-12T01:24:25Z",
     "server_version": "pg_ctl (PostgreSQL) 16.4",
     "recovery_log": "recovery.log",
     "recovery_lines": 8

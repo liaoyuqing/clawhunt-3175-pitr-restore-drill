@@ -1,26 +1,26 @@
-instance: drill-003442
+instance: drill-012248
 backend: sqlite
-generated_at: 2026-12-12T00:34:43Z
+generated_at: 2026-12-12T01:22:49Z
 policy: bastion-only
-allowed_cidrs: 10.20.30.0/24
+allowed_cidrs: 10.20.5.0/24
 denied_cidrs: 0.0.0.0/0, ::/0
 
 pg_hba.conf fragment:
 # --- restore drill: bastion-only access (managed by ops/restore) ---
 # every entry below is generated from the drill whitelist
-host    all         all         10.20.30.0/24       scram-sha-256
+host    all         all         10.20.5.0/24        scram-sha-256
 # --- end of restore drill fragment ---
 
 security group:
 {
-  "security_group_name": "sg-drill-003442",
+  "security_group_name": "sg-drill-012248",
   "region": "cn-north-test-1",
   "policy": "bastion-only",
   "ingress": [
     {
       "protocol": "tcp",
       "port": 5432,
-      "source": "10.20.30.0/24",
+      "source": "10.20.5.0/24",
       "description": "bastion jump host only"
     }
   ],

@@ -1,7 +1,8 @@
 # 时间点恢复演练记录（test 环境）
 
 本文件由 `scripts/pg_native_drill.py` 的真实执行输出汇总；主证据是 PostgreSQL 16
-原生 WAL PITR，SQLite 仅作无 PG 环境的离线复跑。时间均为北京时间。
+原生 WAL PITR，SQLite 仅作无 PG 环境的离线复跑。时间均为北京时间。AC3 的控制面接口桩见
+`72-cloud-api.log`/`73-ac3-cloud-sg.png`，真实实例的 pg_hba 取证见 `78-ac3-live-whitelist.log`。
 
 ## 基本信息（主演练：PostgreSQL 16 原生 PITR）
 
@@ -10,16 +11,16 @@
 | 演练日期 | 2026-12-12 |
 | 环境 | test |
 | 后端 | PostgreSQL 16.4，物理基础备份 + 归档 WAL 回放 |
-| 目标时间点 | 2026-12-12T08:35:30.718528+08:00 |
-| 目标时间点（UTC） | 2026-12-12T00:35:30.718528Z |
-| 临时实例 | pgdrill-003532（独立 data 目录，initdb 自动建源、端口 5434） |
-| 基础备份 | base-20261212T003527Z（pg_basebackup -X stream） |
-| 基础备份耗时/体积 | 1.719 秒 / 49857955 字节 / 1302 个文件 |
-| 恢复动作分段 | 复制 `copy_seconds` 1.297 + 启动 `start_seconds` 1.297 + 等 promote `promote_wait_seconds` 0.703 = `total_seconds` 3.297 秒；`replay_seconds` 2.0 = 1.297 + 0.703，不重复计入（`pg-pitr-summary.json:31-35`；24 号:8） |
-| 恢复耗时（进程端到端） | 5.134 秒 = provider 记录 `duration_seconds` 4.88（= 3.297 + 1.583 的 provider/进程开销：manifest/TOC、provider 记账、Python 启动等） + 24 号外层 `ELAPSED_SECONDS` 0.254 包装开销（`pg-pitr-summary.json:25`；24 号:8/13；不含 26-pg-verify 的 0.552 秒） |
-| RTO 目标 | 不超过 2 小时；这里的 3.297 秒只是**恢复动作**实测（同机、同 PG 版本、备份已在本地），不是生产 RTO |
+| 目标时间点 | 2026-12-12T09:24:18.884365+08:00 |
+| 目标时间点（UTC） | 2026-12-12T01:24:18.884365Z |
+| 临时实例 | pgdrill-012420（独立 data 目录，initdb 自动建源、端口 5434） |
+| 基础备份 | base-20261212T012415Z（pg_basebackup -X stream） |
+| 基础备份耗时/体积 | 2.0 秒 / 49857955 字节 / 1302 个文件（`pg-native-summary.json`；21 号外层 2.808 秒） |
+| 恢复动作分段 | 复制 `copy_seconds` 1.11 + 启动 `start_seconds` 1.031 + 等 promote `promote_wait_seconds` 0.672 = `total_seconds` 2.813 秒；`replay_seconds` 1.703 = 1.031 + 0.672，不重复计入（`pg-pitr-summary.json:31-35`；24 号:8） |
+| 恢复耗时（进程端到端） | 4.464 秒 = provider 记录 `duration_seconds` 4.249（= 2.813 + 1.436 的 provider/进程开销：manifest/TOC、provider 记账、Python 启动等） + 24 号外层 `ELAPSED_SECONDS` 0.215 包装开销（`pg-pitr-summary.json:25`；24 号:8/13；不含 26-pg-verify 的 0.448 秒） |
+| RTO 目标 | 不超过 2 小时；这里的 2.813 秒只是**恢复动作**实测（同机、同 PG 版本、备份已在本地），不是生产 RTO |
 | 校验结果 | PASS（8/8 张表通过） |
-| 白名单 | 仅堡垒机网段 10.20.30.0/24 |
+| 白名单 | 仅堡垒机网段 10.20.5.0/24（`pg-pitr-summary.json`、`24-pg-pitr-restore.log`） |
 | 失败演示 | 删除 1 行后 FAIL，指出表名 audit_events |
 
 ### 恢复分段的可推导字段
@@ -28,20 +29,20 @@
 
 | 字段 | 实测值 | 关系 |
 | --- | --- | --- |
-| `recovery.copy_seconds` | 1.297 | 复制基础备份 |
-| `recovery.start_seconds` | 1.297 | 启动新实例到可连 |
-| `recovery.promote_wait_seconds` | 0.703 | 等到 promote 完成 |
-| `recovery.replay_seconds` | 2.0 | = 1.297 + 0.703 |
-| `recovery.total_seconds` | 3.297 | = 1.297 + 1.297 + 0.703 |
-| `duration_seconds` | 4.88 | provider 记录的端到端；日志外层 `ELAPSED_SECONDS=5.134` |
+| `recovery.copy_seconds` | 1.11 | 复制基础备份 |
+| `recovery.start_seconds` | 1.031 | 启动新实例到可连 |
+| `recovery.promote_wait_seconds` | 0.672 | 等到 promote 完成 |
+| `recovery.replay_seconds` | 1.703 | = 1.031 + 0.672 |
+| `recovery.total_seconds` | 2.813 | = 1.11 + 1.031 + 0.672 |
+| `duration_seconds` | 4.249 | provider 记录的端到端；24 号外层 `ELAPSED_SECONDS=4.464` |
 
-`25-pg-recovery.log` 的 redo/promote 段为 08:35:36.951 到 08:35:37.168，可核对 promote
-发生在目标点 08:35:30 之后、且只回放到目标点。把 24 号进程端到端的 5.134 秒当成
-“全链”不成立（它不含备份/校验/清理）；本轮全链墙钟 19.19 秒（10 步耗时合计 18.589 秒），分段与全链不要混用。
+`25-pg-recovery.log` 的 redo/promote 段为 09:24:24.516 到 09:24:24.724，可核对 promote
+发生在目标点 09:24:18 之后、且只回放到目标点。24 号进程端到端的 4.464 秒不是“全链”（它不含备份/校验/清理）；
+本轮 10 步 `elapsed` 合计 18.435 秒，分段与全链不要混用。
 
 ### 演练实测与生产 RTO 的关系
 
-`recovery.total_seconds` 3.297 秒 = `copy_seconds` 1.297 + `start_seconds` 1.297 + `promote_wait_seconds` 0.703（`pg-pitr-summary.json:31-35`；24 号:8），三项均取 json 的 3 位小数，四舍五入后相加严格等于 3.297；`replay_seconds` 2.0 只是启动到 promote 的区间（25 号:3-9），不参与这次加总。`duration_seconds` 4.88 = 3.297 + 1.583 的 provider/进程开销（manifest/TOC、provider 记账、Python 启动等；json:25、24 号:8）；24 号外层 `ELAPSED_SECONDS` 5.134 = 4.88 + 0.254 包装开销（24 号:13）。它**不含**审批、从备份库取回、目标实例/网络准备、DNS/连接切换、业务验收，也不含单独的 0.552 秒一致性校验。生产 RTO ≤2 小时按下列预算表计时，不能拿 3.297 秒直接对比：
+`recovery.total_seconds` 2.813 秒 = `copy_seconds` 1.11 + `start_seconds` 1.031 + `promote_wait_seconds` 0.672（`pg-pitr-summary.json:31-35`；24 号:8），三项均取 json 的 3 位小数，四舍五入后相加严格等于 2.813；`replay_seconds` 1.703 只是启动到 promote 的区间（25 号:3-9），不参与这次加总。`duration_seconds` 4.249 = 2.813 + 1.436 的 provider/进程开销（manifest/TOC、provider 记账、Python 启动等；json:25、24 号:8）；24 号外层 `ELAPSED_SECONDS` 4.464 = 4.249 + 0.215 包装开销（24 号:13）。它**不含**审批、从备份库取回、目标实例/网络准备、DNS/连接切换、业务验收，也不含单独的 0.448 秒一致性校验。生产 RTO ≤2 小时按下列预算表计时，不能拿 2.813 秒直接对比：
 
 | 生产 RTO 分项 | 预算 |
 | --- | --- |
@@ -61,16 +62,16 @@
 
 | 步骤 | 命令 | 耗时 | 日志 |
 | --- | --- | --- | --- |
-| 20-pg-source | `python scripts/pg_native_source.py --work var/drill/native --bin-dir C:\pgsql16\bin --archive-dir var/drill/native/wal`（不传 --port，initdb 后自动挑 5434；源集群是本次新建，不是预置实例） | 5.493 秒 | docs/evidence/20-pg-source.log |
-| 21-pg-base-backup | `python ops/restore/base_backup.py --env test --backup-dir var/drill/native/backups --json docs/evidence/pg-base-backup.json` | 2.297 秒 | docs/evidence/21-pg-base-backup.log |
-| 22-pg-snapshot-source | `python ops/restore/snapshot_source.py --instance source --backend postgres --out var/drill/native/snapshot.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.494 秒 | docs/evidence/22-pg-snapshot-source.log |
-| 23-pg-target-and-drift | `python scripts/pg_native_drift.py --work var/drill/native --port 5434 --archive-dir var/drill/native/wal` | 2.293 秒 | docs/evidence/23-pg-target-and-drift.log |
-| 24-pg-pitr-restore | `python ops/restore/pitr_restore.py --env test --backend postgres --target-time 2026-12-12T08:35:30.718528+08:00 --new-instance-name pgdrill-003532 --json docs/evidence/pg-pitr-summary.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 5.134 秒 | docs/evidence/24-pg-pitr-restore.log |
-| 26-pg-verify | `python ops/restore/verify_restore.py --snapshot var/drill/native/snapshot.json --instance pgdrill-003532 --backend postgres --out-json docs/evidence/pg-verify.json --out-md docs/evidence/pg-verify.md --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.552 秒 | docs/evidence/26-pg-verify.log |
-| 27-pg-break | `python ops/restore/drill_break.py --instance pgdrill-003532 --backend postgres --table audit_events --mode delete-row --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.503 秒 | docs/evidence/27-pg-break.log |
-| 28-pg-verify-fail | `python ops/restore/verify_restore.py --snapshot var/drill/native/snapshot.json --instance pgdrill-003532 --backend postgres --out-json docs/evidence/pg-verify-fail.json --out-md docs/evidence/pg-verify-fail.md --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.551 秒 | docs/evidence/28-pg-verify-fail.log |
-| 29-pg-delete | `python ops/restore/delete_instance.py --instance pgdrill-003532 --backend postgres --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.731 秒 | docs/evidence/29-pg-delete.log |
-| 30-pg-stop-source | `python scripts/pg_native_stop.py --work var/drill/native --port 5434`（停止后删除 source.auth） | 0.541 秒 | docs/evidence/30-pg-stop-source.log |
+| 20-pg-source | `python scripts/pg_native_source.py --work var/drill/native --bin-dir C:\pgsql16\bin --archive-dir var/drill/native/wal`（不传 --port，initdb 后自动挑 5434；源集群是本次新建，不是预置实例） | 5.868 秒 | docs/evidence/20-pg-source.log |
+| 21-pg-base-backup | `python ops/restore/base_backup.py --env test --backup-dir var/drill/native/backups --json docs/evidence/pg-base-backup.json` | 2.808 秒 | docs/evidence/21-pg-base-backup.log |
+| 22-pg-snapshot-source | `python ops/restore/snapshot_source.py --instance source --backend postgres --out var/drill/native/snapshot.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.653 秒 | docs/evidence/22-pg-snapshot-source.log |
+| 23-pg-target-and-drift | `python scripts/pg_native_drift.py --work var/drill/native --port 5434 --archive-dir var/drill/native/wal` | 2.330 秒 | docs/evidence/23-pg-target-and-drift.log |
+| 24-pg-pitr-restore | `python ops/restore/pitr_restore.py --env test --backend postgres --target-time 2026-12-12T09:24:18.884365+08:00 --new-instance-name pgdrill-012420 --json docs/evidence/pg-pitr-summary.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 4.464 秒 | docs/evidence/24-pg-pitr-restore.log |
+| 26-pg-verify | `python ops/restore/verify_restore.py --snapshot var/drill/native/snapshot.json --instance pgdrill-012420 --backend postgres --out-json docs/evidence/pg-verify.json --out-md docs/evidence/pg-verify.md --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.448 秒 | docs/evidence/26-pg-verify.log |
+| 27-pg-break | `python ops/restore/drill_break.py --instance pgdrill-012420 --backend postgres --table audit_events --mode delete-row --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.402 秒 | docs/evidence/27-pg-break.log |
+| 28-pg-verify-fail | `python ops/restore/verify_restore.py --snapshot var/drill/native/snapshot.json --instance pgdrill-012420 --backend postgres --out-json docs/evidence/pg-verify-fail.json --out-md docs/evidence/pg-verify-fail.md --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.447 秒 | docs/evidence/28-pg-verify-fail.log |
+| 29-pg-delete | `python ops/restore/delete_instance.py --instance pgdrill-012420 --backend postgres --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.607 秒 | docs/evidence/29-pg-delete.log |
+| 30-pg-stop-source | `python scripts/pg_native_stop.py --work var/drill/native --port 5434`（停止后删除 source.auth） | 0.408 秒 | docs/evidence/30-pg-stop-source.log |
 
 恢复日志摘录见 `docs/evidence/25-pg-recovery.log`（只保留 redo/recovery/promote 行，
 本机回环地址替换为 `<local>`）；机器可读汇总见 `docs/evidence/pg-native-summary.json`。
@@ -101,16 +102,33 @@ TABLE audit_events row_count expected=1200 actual=1199 FAIL
 ## 删除临时实例
 
 ```bash
-bash ops/restore/delete_instance.sh --instance pgdrill-003532
+bash ops/restore/delete_instance.sh --instance pgdrill-012420
 ```
 
 删除实测 `docs/evidence/29-pg-delete.log`：`existed=true`、`status=deleted`、`EXIT=0`；
 创建时脚本把同一条命令写进实例的 `meta.json`（`delete_command` 字段）。
 
+## AC3 真实实例取证（非 mock）
+
+`scripts/capture_live_whitelist.py` 从本轮 base backup 起一个真实 PG16 临时实例，
+先以临时回环管理规则打开一个 psql 会话，再把 `pg_hba.conf` 改成仅堡垒机网段并 reload；
+同一个已打开的会话查询 `pg_hba_file_rules`，得到唯一的 host 规则：
+
+```
+1|host|{all}|{all}|10.20.5.0|255.255.255.0|scram-sha-256
+```
+
+日志 `docs/evidence/78-ac3-live-whitelist.log` 保留实例名、端口、查询原文、psql 输出与
+5 项断言（`RULE_COUNT 1`、`ASSERT_ADDRESS_BASTION`、`ASSERT_NETMASK_BASTION`、
+`ASSERT_AUTH_METHOD`、`ASSERT_NO_WORLD_OPEN`）；截图
+`docs/evidence/screenshots/78-ac3-live-instance.png` 是该真实输出的渲染，页头明确写
+“真实 PG16 临时实例 pg_hba_file_rules（非 mock）”。它证明的是真实数据面的 HBA 规则；
+控制面接口桩仍见 `72-cloud-api.log`/`73-ac3-cloud-sg.png`，不替代本节。
+
 ## 附：SQLite 离线复跑（次要，不是主证据）
 
 无 PostgreSQL 的机器可执行 `python scripts/run_evidence.py`，同一套校验口径会跑
-`drill-003442`：恢复 0.367 秒（端到端），PASS 8/8，删 1 行后
+`drill-012248`：恢复 0.323 秒（脚本内）/0.488 秒（端到端），PASS 8/8，删 1 行后
 FAIL 并点名 `audit_events`。日志见 `docs/evidence/03-pitr-restore.log`、
 `docs/evidence/verify-pass.log`、`docs/evidence/verify-fail.log`。
 
@@ -118,9 +136,9 @@ FAIL 并点名 `audit_events`。日志见 `docs/evidence/03-pitr-restore.log`、
 
 | 项目 | 值 |
 | --- | --- |
-| 桶对象 | `var/drill/fc-backups/bucket/test/pg-dump-2026-12-11.dump.enc` |
+| 桶对象 | `var/drill/fc-backups/bucket/test/pg-dump-2026-12-12.dump.enc` |
 | 解封后格式 | pg_dump 自定义归档（PGDMP），见 32-fc-dump-container.log |
-| 恢复到的临时库 | fc-logical-003502（RSTOR4 信封） |
+| 恢复到的临时库 | fc-logical-012310（RSTOR4 信封） |
 | 恢复后校验 | PASS（8/8 张表通过） |
 
 `pg_restore --list` 的原始输出见 `docs/evidence/pg-restore-list.log`。
@@ -158,6 +176,5 @@ FAIL 并点名 `audit_events`。日志见 `docs/evidence/03-pitr-restore.log`、
 | docs/evidence/71-sg-drift.log | 云安全组导出漂移校验（PASS/DRIFT 反例） |
 | docs/evidence/72-cloud-api.log | 云控制面接口桩：创建/回读/删除与 SG 断言 |
 | docs/evidence/screenshots/73-ac3-cloud-sg.png | mock 云 API 响应截图（接口桩） |
-| docs/evidence/77-offline-pitr-selftest.log | 离线编排层自检：manifest/参数/配置/promote/verify/删除 |
-| docs/evidence/pg-native-summary.json | 机器可读汇总 |
-| docs/evidence/drill-record.md | 本文件 |
+| docs/evidence/78-ac3-live-whitelist.log | 真实 PG16 实例 pg_hba_file_rules 原文与断言 |
+| docs/evidence/screenshots/78-ac3-live-instance.png | 真实实例 psql 输出截图（非 mock） |

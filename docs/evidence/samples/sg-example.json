@@ -12,7 +12,7 @@
           "ToPort": 5432,
           "IpRanges": [
             {
-              "CidrIp": "10.20.30.0/24",
+              "CidrIp": "10.20.5.0/24",
               "Description": "bastion jump host only (example)"
             }
           ]

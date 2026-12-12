@@ -1,14 +1,14 @@
-$ python ops/restore/pitr_restore.py --env test --backend postgres --target-time 2026-12-12T08:35:30.718528+08:00 --new-instance-name pgdrill-003532 --json docs/evidence/pg-pitr-summary.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups
+$ python ops/restore/pitr_restore.py --env test --backend postgres --target-time 2026-12-12T09:24:18.884365+08:00 --new-instance-name pgdrill-012420 --json docs/evidence/pg-pitr-summary.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups
 
 PITR_RESTORE
-TARGET_TIME_UTC: 2026-12-12T00:35:30Z
-TARGET_TIME_BEIJING: 2026-12-12T08:35:30+08:00
-WHITELIST_CIDRS: 10.20.30.0/24
-DSN_MASKED: postgresql://postgres:***@<pg-host>:5434/restore_drill_test_pgdrill_003532
-DURATION_SECONDS: 4.88
-INSTANCE: pgdrill-003532
+TARGET_TIME_UTC: 2026-12-12T01:24:18Z
+TARGET_TIME_BEIJING: 2026-12-12T09:24:18+08:00
+WHITELIST_CIDRS: 10.20.5.0/24
+DSN_MASKED: postgresql://postgres:***@<pg-host>:5434/restore_drill_test_pgdrill_012420
+DURATION_SECONDS: 4.249
+INSTANCE: pgdrill-012420
 STATUS: created
 JSON_SUMMARY: docs/evidence/pg-pitr-summary.json
 
-ELAPSED_SECONDS=5.134
+ELAPSED_SECONDS=4.464
 EXIT=0

@@ -1,14 +1,14 @@
-$ python ops/restore/pitr_restore.py --env test --target-time 2026-12-12T08:34:42+08:00 --new-instance-name drill-003442 --dry-run --json docs/evidence/dry-run.json --state-dir var/drill/state --backup-dir var/drill/backups
+$ python ops/restore/pitr_restore.py --env test --target-time 2026-12-12T09:22:48+08:00 --new-instance-name drill-012248 --dry-run --json docs/evidence/dry-run.json --state-dir var/drill/state --backup-dir var/drill/backups
 
 PITR_RESTORE
-TARGET_TIME_UTC: 2026-12-12T00:34:42Z
-TARGET_TIME_BEIJING: 2026-12-12T08:34:42+08:00
-WHITELIST_CIDRS: 10.20.30.0/24
-DSN_MASKED: sqlite:///instances/drill-003442/instance.db
-DURATION_SECONDS: 0.0
-INSTANCE: drill-003442
+TARGET_TIME_UTC: 2026-12-12T01:22:48Z
+TARGET_TIME_BEIJING: 2026-12-12T09:22:48+08:00
+WHITELIST_CIDRS: 10.20.5.0/24
+DSN_MASKED: sqlite:///instances/drill-012248/instance.db
+DURATION_SECONDS: 0.002
+INSTANCE: drill-012248
 STATUS: planned
 JSON_SUMMARY: docs/evidence/dry-run.json
 
-ELAPSED_SECONDS=0.148
+ELAPSED_SECONDS=0.207
 EXIT=0

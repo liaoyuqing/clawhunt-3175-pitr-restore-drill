@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 
 from .errors import WhitelistError
 
-DEFAULT_BASTION = "10.20.30.0/24"
+DEFAULT_BASTION = "10.20.5.0/24"
 POLICY_NAME = "bastion-only"
 
 

@@ -22,7 +22,7 @@
 
 - [ ] 目标时间点落在保留窗口内（默认 `RESTORE_RETENTION_DAYS=7`）；
 - [ ] 基础备份与变更日志可读：`ls backups/<base_id>/{schema.sql,manifest.json,changelog.jsonl}`；
-- [ ] 堡垒机网段已确认（默认 `10.20.30.0/24`），无需临时放通公网；
+- [ ] 堡垒机网段已确认（默认 `10.20.5.0/24`），无需临时放通公网；
 - [ ] **云安全组已导出并校验（上线前/演练前）**：
   `aws ec2 describe-security-groups --group-ids <id> > var/sg-export.json`，再跑
   `python scripts/check_security_group.py --export var/sg-export.json --expected docs/evidence/whitelist.json`；
@@ -221,7 +221,7 @@ cloud 后端只会删除控制面包裹，不会触碰原实例。
 | --- | --- |
 | `docs/evidence/screenshots/whitelist-json.png` | `docs/evidence/whitelist.json` 全文，含 `security_group.ingress`；页头记录源路径、字节数、sha256 |
 | `docs/evidence/screenshots/whitelist-check.png` | 现场执行 `python ops/restore/whitelist_check.py --file docs/evidence/whitelist.json` 的真实输出（`WHITELIST: OK`、`POLICY: bastion-only`、`INGRESS_RULES: 1`、`RESULT: bastion-only whitelist verified`）与 `EXIT=0` |
-| `docs/evidence/screenshots/pg-hba-fragment.png` | 同一份 JSON 里 `pg_hba_fragment` 字段的原文（`host all all 10.20.30.0/24 scram-sha-256`） |
+| `docs/evidence/screenshots/pg-hba-fragment.png` | 同一份 JSON 里 `pg_hba_fragment` 字段的原文（`host all all 10.20.5.0/24 scram-sha-256`） |
 
 生成命令：
 
@@ -256,6 +256,25 @@ python scripts/cloud_api_demo.py --screenshot docs/evidence/screenshots/73-ac3-c
 `screenshots/73-ac3-cloud-sg.png` 是该 JSON 响应的深色终端式页面截图，页头明确写
 “mock 云 API 响应（接口桩）/ 非生产控制台”；它证明的是控制面返回的安全组配置，
 不是生产控制台，也不替代本地 `whitelist.json` 与 `pg_hba` 断言。
+
+### 10.2 真实 PG16 实例的 pg_hba 取证（AC3 主证据）
+
+有 PG16 二进制、且最近一次原生演练已留下 base backup 时，直接跑：
+
+```bash
+python scripts/capture_live_whitelist.py
+# 默认读 docs/evidence/pg-pitr-summary.json 的 base_backup/target_time，
+# 起真实临时实例 → 临时回环管理规则打开 psql → 写仅 10.20.5.0/24 的 pg_hba.conf
+# → reload → 同一会话查询 pg_hba_file_rules → 断言 1 条 host 规则且无 0.0.0.0/0
+# 输出 docs/evidence/78-ac3-live-whitelist.log 与
+# docs/evidence/screenshots/78-ac3-live-instance.png，然后删除实例。
+```
+
+没有 PG16 时脚本打印 `LIVE_WHITELIST_PREFLIGHT: FAIL` 与安装/`RESTORE_PG_BIN_DIR` 指引，
+退出码 2，**不生成截图**；它不会用 mock 图代替真实实例。本环境没有云账号凭证，
+因此没有云控制台截图；按依赖条款用“接口桩 + 真实实例 pg_hba”两级取证：真实数据面以
+78 号日志/截图为准，云控制面以 72/73 的接口桩响应为准，上线时只替换 endpoint 与凭证。
+`--keep` 可保留临时实例供人工复核，默认删除。
 
 ## 11. 逻辑 dump 容器与口令文件
 

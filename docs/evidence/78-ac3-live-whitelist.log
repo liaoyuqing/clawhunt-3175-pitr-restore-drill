@@ -1,0 +1,31 @@
+# AC3 live whitelist evidence: real PostgreSQL 16 instance, not mock
+INSTANCE: live78-012558
+PORT: 5434
+BASE_BACKUP: base-20261212T012415Z
+TARGET_TIME: 2026-12-12T09:24:18+08:00
+PG_HBA_FILE: var/drill/native/live78/live78-012558/data/pg_hba.conf
+QUERY: select rule_number,type,database,user_name,address,netmask,auth_method from pg_hba_file_rules where type='host' order by rule_number;
+PSQL_COMMAND: psql -h <local> -p 5434 -U postgres -d postgres
+
+PSQL_OUTPUT_START
+SQL> SELECT pg_reload_conf();
+t
+SQL> SHOW hba_file;
+var/drill/native/live78/live78-012558/data/pg_hba.conf
+1|host|{all}|{all}|10.20.5.0|255.255.255.0|scram-sha-256
+PSQL_OUTPUT_END
+
+RULE_COUNT: 1
+HOST_RULE: 1|host|{all}|{all}|10.20.5.0|255.255.255.0|scram-sha-256
+ASSERT_ONLY_ONE_HOST_RULE: PASS
+ASSERT_ADDRESS_BASTION: PASS
+ASSERT_NETMASK_BASTION: PASS
+ASSERT_AUTH_METHOD: PASS
+ASSERT_NO_WORLD_OPEN: PASS
+SCREENSHOT: docs/evidence/screenshots/78-ac3-live-instance.png
+SCREENSHOT_SIZE: 1180x487
+SCREENSHOT_BYTES: 22058
+SCREENSHOT_SHA256: 5b7bbc92da7801d80bde620339da9b73e90730c360e4a05169e63ee8f24244bd
+INSTANCE_DELETED: 1
+RESULT: PASS
+EXIT=0
