@@ -1,19 +1,19 @@
-$ python ops/restore/pitr_restore.py --env test --backend sqlite --target-time 2026-12-12T14:42:57+08:00 --new-instance-name drill-064257 --bastion-cidr 10.20.5.0/24 --whitelist-out docs/evidence/whitelist.json --json docs/evidence/pitr-summary.json --state-dir var/drill/state --backup-dir var/drill/backups
+$ python ops/restore/pitr_restore.py --env test --backend sqlite --target-time 2026-12-12T15:38:21+08:00 --new-instance-name drill-073821 --bastion-cidr 10.20.5.0/24 --whitelist-out docs/evidence/whitelist.json --json docs/evidence/pitr-summary.json --state-dir var/drill/state --backup-dir var/drill/backups
 
 WHITELIST_WRITTEN_BY: pitr_restore --bastion-cidr (before instance start)
-WHITELIST_FILE: var\drill\state\instances\drill-064257\whitelist.json
+WHITELIST_FILE: var\drill\state\instances\drill-073821\whitelist.json
 WHITELIST_BASTION: 10.20.5.0/24
 WHITELIST_SOURCE: control-plane response (no host pg_hba)
 WHITELIST_OUT: docs\evidence\whitelist.json
 PITR_RESTORE
-TARGET_TIME_UTC: 2026-12-12T06:42:57Z
-TARGET_TIME_BEIJING: 2026-12-12T14:42:57+08:00
+TARGET_TIME_UTC: 2026-12-12T07:38:21Z
+TARGET_TIME_BEIJING: 2026-12-12T15:38:21+08:00
 WHITELIST_CIDRS: 10.20.5.0/24
-DSN_MASKED: sqlite:///instances/drill-064257/instance.db
-DURATION_SECONDS: 0.305
-INSTANCE: drill-064257
+DSN_MASKED: sqlite:///instances/drill-073821/instance.db
+DURATION_SECONDS: 0.833
+INSTANCE: drill-073821
 STATUS: created
 JSON_SUMMARY: docs/evidence/pitr-summary.json
 
-ELAPSED_SECONDS=0.46
+ELAPSED_SECONDS=1.206
 EXIT=0

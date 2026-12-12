@@ -63,6 +63,29 @@ def restrict(path, *, owner_write: bool = False) -> None:
         os.chmod(path, 0o600)
 
 
+def restrict_dir(path) -> None:
+    """Create an owner-only directory whose children inherit the same ACL.
+
+    On Windows the inheritable (OI)(CI) grant matters: without it a file
+    created inside the directory falls back to the process default DACL and
+    picks up SYSTEM/logon-session ACEs again.
+    """
+    path = Path(path)
+    path.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        user = os.environ.get("USERNAME", "")
+        proc = subprocess.run(
+            ["icacls", str(path), "/inheritance:r", "/grant:r",
+             user + ":(OI)(CI)F"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            check=False)
+        if proc.returncode != 0:
+            detail = (proc.stdout or proc.stderr or "").strip().splitlines()
+            raise UsageError("cannot restrict the directory ACL: "
+                             + (detail[-1] if detail else "icacls failed"))
+    else:
+        os.chmod(path, 0o700)
+
 def write_private_file(path, text: str, *, owner_write: bool = False) -> Path:
     """Create an owner-only file (0600) for a key or a recovery config.
 

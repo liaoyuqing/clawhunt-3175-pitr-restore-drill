@@ -501,6 +501,59 @@ def test_logical_restore_round_trip(drill):
     assert report["verdict"] == "PASS"
 
 
+class _PlaintextProvider:
+    def db_name(self, name):
+        return "restore_drill_" + name
+
+    def conn_kwargs(self, dbname):
+        return {"host": "127.0.0.1", "port": 5432, "user": "u",
+                "password": "p", "dbname": dbname}
+
+
+def test_logical_restore_temp_plaintext_is_owner_only_and_removed(
+        monkeypatch, capsys):
+    """The decrypted dump may only exist under var/drill/tmp, 0600, briefly."""
+    import types
+    seen = {}
+    real_run = logical_restore.subprocess.run
+
+    def fake_run(cmd, **kwargs):
+        if cmd[0] == "icacls":
+            return real_run(cmd, **kwargs)
+        path = Path(cmd[-1])
+        seen["path"] = path
+        assert path.exists()
+        assert path.parent == folder == logical_restore.TEMP_PLAINTEXT_DIR
+        assert "var" in path.parts and path.parent.name == "tmp"
+        assert keys.permissions(path)["owner_only"] is True
+        return types.SimpleNamespace(returncode=0, stderr=b"")
+
+    folder = logical_restore.plaintext_dir()
+    monkeypatch.setattr(logical_restore.pgbin, "find_tool",
+                        lambda name: "pg_restore")
+    monkeypatch.setattr(logical_restore.subprocess, "run", fake_run)
+    logical_restore.import_custom(_PlaintextProvider(), "drill-plain",
+                                  custom_archive())
+    out = capsys.readouterr().out
+    assert "TEMP_PLAINTEXT_PATH: var" in out
+    assert "TEMP_PLAINTEXT_AFTER_EXIT 0" in out
+    assert not seen["path"].exists()
+
+    def failing_run(cmd, **kwargs):
+        if cmd[0] == "icacls":
+            return real_run(cmd, **kwargs)
+        seen["failed"] = Path(cmd[-1])
+        return types.SimpleNamespace(returncode=1, stderr=b"boom")
+
+    monkeypatch.setattr(logical_restore.subprocess, "run", failing_run)
+    with pytest.raises(BackendError):
+        logical_restore.import_custom(_PlaintextProvider(), "drill-plain",
+                                      custom_archive())
+    out = capsys.readouterr().out
+    assert "TEMP_PLAINTEXT_AFTER_EXIT 0" in out
+    assert not seen["failed"].exists()
+
+
 # -- 8. dump container and passphrase handling ---------------------------
 def custom_archive(payload: bytes = b"row-bytes" * 8) -> bytes:
     """A minimal byte-exact pg_dump -Fc header, as pg_dump writes it."""

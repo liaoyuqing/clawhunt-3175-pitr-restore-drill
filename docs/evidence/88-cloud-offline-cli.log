@@ -3,7 +3,7 @@ $ python ops/restore/offline_cloud_cli.py
 CLOUD_UNDERLYING_MODE: sqlite
 WORK: var\drill\offline-cloud
 
-CLOUD_API_REQUEST db_instance_identifier=offline-064310 bastion_cidr=10.20.5.0/24 restore_to_time=2026-12-12T14:43:10+08:00
+CLOUD_API_REQUEST db_instance_identifier=offline-073850 bastion_cidr=10.20.5.0/24 restore_to_time=2026-12-12T15:38:50+08:00
 CLOUD_UNDERLYING: sqlite-offline
 VERDICT_PASS: PASS
 VERDICT: PASS
@@ -11,8 +11,8 @@ FAILED_TABLES: audit_events
 CLOUD_CREATE_EXIT=0
 CLOUD_VERIFY_FAIL_EXIT=1
 CLOUD_DELETE_EXIT=0
-ELAPSED_SECONDS=1.594
+ELAPSED_SECONDS=3.479
 EXIT=0
 
-ELAPSED_SECONDS=1.685
+ELAPSED_SECONDS=3.728
 EXIT=0

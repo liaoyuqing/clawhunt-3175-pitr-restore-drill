@@ -13,14 +13,14 @@ PG16 原生 WAL PITR 记录保留为同一数据面的主机级复核，SQLite �
 | 演练日期 | 2026-12-12 |
 | 环境 | test |
 | 后端 | PostgreSQL 16.4，物理基础备份 + 归档 WAL 回放 |
-| 目标时间点 | 2026-12-12T14:45:18+08:00 |
-| 目标时间点（UTC） | 2026-12-12T06:45:18Z |
-| 临时实例 | pgdrill-064520（独立 data 目录，initdb 自动建源、端口 5434；pg_hba 由 pitr_restore 在启动前写入） |
-| 基础备份 | base-20261212T064515Z（pg_basebackup -X stream） |
-| 基础备份耗时/体积 | 1.547 秒 / 49857855 字节 / 1302 个文件（`pg-native-summary.json` 的 `base_backup_seconds`；21 号外层 2.056 秒） |
-| 恢复动作分段 | 复制 `copy_seconds` 1.266 + 启动 `start_seconds` 1.172 + 等 promote `promote_wait_seconds` 0.094 = `total_seconds` 2.532 秒；`replay_seconds` 1.266 = 1.172 + 0.094，不重复计入（`pg-pitr-summary.json` 的 `recovery.*`） |
-| 恢复耗时（进程端到端） | 4.536 秒 = 24 号外层 `ELAPSED_SECONDS`（= `duration_seconds` 4.296 + 0.24 包装开销）；`duration_seconds` 4.296 = 2.532 + 1.764 的 provider/进程开销（manifest/TOC、provider 记账、Python 启动等；不含 26-pg-verify 的 0.444 秒） |
-| RTO 目标 | 不超过 2 小时；这里的 2.532 秒只是**恢复动作**实测（同机、同 PG 版本、备份已在本地），不是生产 RTO |
+| 目标时间点 | 2026-12-12T15:41:19+08:00 |
+| 目标时间点（UTC） | 2026-12-12T07:41:19Z |
+| 临时实例 | pgdrill-074122（独立 data 目录，initdb 自动建源、端口 5434；pg_hba 由 pitr_restore 在启动前写入） |
+| 基础备份 | base-20261212T074111Z（pg_basebackup -X stream） |
+| 基础备份耗时/体积 | 7.047 秒 / 49857855 字节 / 1302 个文件（`pg-native-summary.json` 的 `base_backup_seconds`；21 号外层 7.887 秒） |
+| 恢复动作分段 | 复制 `copy_seconds` 1.922 + 启动 `start_seconds` 4.938 + 等 promote `promote_wait_seconds` 1.453 = `total_seconds` 8.313 秒；`replay_seconds` 6.391 = 4.938 + 1.453，不重复计入（`pg-pitr-summary.json` 的 `recovery.*`） |
+| 恢复耗时（进程端到端） | 10.516 秒 = 24 号外层 `ELAPSED_SECONDS`（= `duration_seconds` 10.209 + 0.307 包装开销）；`duration_seconds` 10.209 = 8.313 + 1.896 的 provider/进程开销（manifest/TOC、provider 记账、Python 启动等；不含 26-pg-verify 的 0.638 秒） |
+| RTO 目标 | 不超过 2 小时；这里的 8.313 秒只是**恢复动作**实测（同机、同 PG 版本、备份已在本地），不是生产 RTO |
 | 校验结果 | PASS（8/8 张表通过） |
 | 白名单 | 仅堡垒机网段 10.20.5.0/24；由 `pitr_restore --bastion-cidr` 在实例启动**前**写入 `pg_hba.conf`（全 scram-sha-256，无 trust/hostnossl）并自检，启动后由服务端 `pg_hba_file_rules` 复核（`24-pg-pitr-restore.log`、`78-ac3-live-whitelist.log`）；生成文件 0600/属主专属且无口令赋值（`81`/`82` 号日志） |
 | 失败演示 | 删除 1 行后 FAIL，指出表名 audit_events |
@@ -31,31 +31,31 @@ PG16 原生 WAL PITR 记录保留为同一数据面的主机级复核，SQLite �
 
 | 字段 | 实测值 | 关系 |
 | --- | --- | --- |
-| `recovery.copy_seconds` | 1.266 | 复制基础备份 |
-| `recovery.start_seconds` | 1.172 | 启动新实例到可连 |
-| `recovery.promote_wait_seconds` | 0.094 | 等到 promote 完成 |
-| `recovery.replay_seconds` | 1.266 | = 1.172 + 0.094 |
-| `recovery.total_seconds` | 2.532 | = 1.266 + 1.172 + 0.094 |
-| `duration_seconds` | 4.296 | provider 记录的端到端 = 2.532 + 1.764；24 号外层 `ELAPSED_SECONDS=4.536` |
+| `recovery.copy_seconds` | 1.922 | 复制基础备份 |
+| `recovery.start_seconds` | 4.938 | 启动新实例到可连 |
+| `recovery.promote_wait_seconds` | 1.453 | 等到 promote 完成 |
+| `recovery.replay_seconds` | 6.391 | = 4.938 + 1.453 |
+| `recovery.total_seconds` | 8.313 | = 1.922 + 4.938 + 1.453 |
+| `duration_seconds` | 10.209 | provider 记录的端到端 = 8.313 + 1.896；24 号外层 `ELAPSED_SECONDS=10.516` |
 
-`25-pg-recovery.log` 的 redo/promote 段为 14:45:23.774 到 14:45:23.975，可核对 promote
-发生在目标点 14:20:59 之后、且只回放到目标点（`recovery stopping before commit ... time
-2026-12-12 14:45:18.400225+08`）。三个计时口径见下表，不能相加。
+`25-pg-recovery.log` 的 redo/promote 段为 15:41:31.116 到 15:41:32.143，可核对 promote
+发生在目标点 15:41:19.843 之后、且只回放到目标点（`recovery stopping before commit ... time
+2026-12-12 15:41:20.136915+08`）。三个计时口径见下表，不能相加。
 
 ### 三个计时口径（不是同一量级）
 
 | 口径 | 值 | 组成 | 来源 |
 | --- | --- | --- | --- |
-| ① 编排墙钟（11 步合计） | 20.94 秒（进程外再含 Python/包装开销；没有单独记录墙钟） | 20 建源 5.383 + 21 基础备份 2.056 + 22 快照 0.456 + 23 漂移 2.12 + 24 恢复 4.536 + 78 白名单取证 3.884 + 26 校验 0.444 + 27 删行 0.387 + 28 FAIL 校验 0.435 + 29 删实例 0.647 + 30 停源 0.592 | 每步日志末行 `ELAPSED_SECONDS=`；同时记在 `pg-native-summary.json` 的 `steps[].elapsed` |
-| ② 恢复动作（复制/启动/promote） | 2.532 秒 | `copy_seconds` 1.266 + `start_seconds` 1.172 + `promote_wait_seconds` 0.094（`replay_seconds` 1.266 = 1.172 + 0.094，已含在 start→promote，不重复计） | `pg-pitr-summary.json` 的 `recovery.*` |
-| ③ 恢复进程端到端 | 4.536 秒 | ② 2.532 + 1.764 provider/进程开销（manifest/TOC、provider 记账、Python 启动） | 24 号 `DURATION_SECONDS: 4.296`（= 2.532 + 1.764）+ 24 号外层 `ELAPSED_SECONDS=4.536`（= 4.296 + 0.24） |
+| ① 编排墙钟（11 步合计） | 42.398 秒（进程外再含 Python/包装开销） | 20 建源 6.795 + 21 基础备份 7.887 + 22 快照 0.721 + 23 漂移 3.348 + 24 恢复 10.516 + 78 白名单取证 6.423 + 26 校验 0.638 + 27 删行 0.599 + 28 FAIL 校验 0.626 + 29 删实例 1.281 + 30 停源 3.564 | 每步日志末行 `ELAPSED_SECONDS=`；同时记在 `pg-native-summary.json` 的 `steps[].elapsed` |
+| ② 恢复动作（复制/启动/promote） | 8.313 秒 | `copy_seconds` 1.922 + `start_seconds` 4.938 + `promote_wait_seconds` 1.453（`replay_seconds` 6.391 = 4.938 + 1.453，已含在 start→promote，不重复计） | `pg-pitr-summary.json` 的 `recovery.*` |
+| ③ 恢复进程端到端 | 10.516 秒 | ② 8.313 + 1.896 provider/进程开销（manifest/TOC、provider 记账、Python 启动） | 24 号 `DURATION_SECONDS: 10.209`（= 8.313 + 1.896）+ 24 号外层 `ELAPSED_SECONDS=10.516`（= 10.209 + 0.307） |
 
-②③ 都只是 ① 里 24 号那一步的细分；把 20.94 与 2.532 相加没有意义，两者相差一个编排量级。
+②③ 都只是 ① 里 24 号那一步的细分；把 42.398 与 8.313 相加没有意义，两者相差一个编排量级。
 对外报“整轮演练耗时”用 ①，“恢复动作耗时”用 ②，“恢复进程耗时”用 ③。
 
 ### 演练实测与生产 RTO 的关系
 
-`recovery.total_seconds` 2.532 秒 = `copy_seconds` 1.266 + `start_seconds` 1.172 + `promote_wait_seconds` 0.094（`pg-pitr-summary.json` 的 `recovery.*`），三项相加严格等于 2.532；`replay_seconds` 1.266 只是启动到 promote 的区间（25 号），不参与这次加总。`duration_seconds` 4.296 = 2.532 + 1.764 的 provider/进程开销；24 号外层 `ELAPSED_SECONDS` 4.536 = 4.296 + 0.24 包装开销。它**不含**审批、从备份库取回、目标实例/网络准备、DNS/连接切换、业务验收，也不含单独的 1.108 秒一致性校验。生产 RTO ≤2 小时按下列预算表计时，不能拿 2.532 秒直接对比：
+`recovery.total_seconds` 8.313 秒 = `copy_seconds` 1.922 + `start_seconds` 4.938 + `promote_wait_seconds` 1.453（`pg-pitr-summary.json` 的 `recovery.*`），三项相加严格等于 8.313；`replay_seconds` 6.391 只是启动到 promote 的区间（25 号），不参与这次加总。`duration_seconds` 10.209 = 8.313 + 1.896 的 provider/进程开销；24 号外层 `ELAPSED_SECONDS` 10.516 = 10.209 + 0.307 包装开销。它**不含**审批、从备份库取回、目标实例/网络准备、DNS/连接切换、业务验收，也不含单独的 0.638 秒一致性校验。生产 RTO ≤2 小时按下列预算表计时，不能拿 8.313 秒直接对比：
 
 | 生产 RTO 分项 | 预算 |
 | --- | --- |
@@ -75,17 +75,17 @@ PG16 原生 WAL PITR 记录保留为同一数据面的主机级复核，SQLite �
 
 | 步骤 | 命令 | 耗时 | 日志 |
 | --- | --- | --- | --- |
-| 20-pg-source | `python scripts/pg_native_source.py --work var/drill/native --archive-dir var/drill/native/wal`（不传 --port，initdb 后自动挑 5434；源集群是本次新建，不是预置实例） | 5.383 秒 | docs/evidence/20-pg-source.log |
-| 21-pg-base-backup | `python ops/restore/base_backup.py --env test --backup-dir var/drill/native/backups --json docs/evidence/pg-base-backup.json` | 2.056 秒 | docs/evidence/21-pg-base-backup.log |
-| 22-pg-snapshot-source | `python ops/restore/snapshot_source.py --instance source --backend postgres --out var/drill/native/snapshot.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.456 秒 | docs/evidence/22-pg-snapshot-source.log |
-| 23-pg-target-and-drift | `python scripts/pg_native_drift.py --work var/drill/native --port 5434 --archive-dir var/drill/native/wal` | 2.12 秒 | docs/evidence/23-pg-target-and-drift.log |
-| 24-pg-pitr-restore | `python ops/restore/pitr_restore.py --env test --backend postgres --bastion-cidr 10.20.5.0/24 --target-time 2026-12-12T14:45:18+08:00 --new-instance-name pgdrill-064520 --whitelist-out docs/evidence/whitelist-postgres.json --json docs/evidence/pg-pitr-summary.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 4.536 秒 | docs/evidence/24-pg-pitr-restore.log |
-| 78-ac3-live-whitelist（apply-whitelist） | `python scripts/capture_live_whitelist.py --instance pgdrill-064520 --state-dir var/drill/native/state --backup-dir var/drill/native/backups`（读 pitr_restore 启动前写入的 pg_hba，查服务端 `pg_hba_file_rules` 并实拍） | 3.884 秒 | docs/evidence/78-ac3-live-whitelist.log |
-| 26-pg-verify | `python ops/restore/verify_restore.py --snapshot var/drill/native/snapshot.json --instance pgdrill-064520 --backend postgres --out-json docs/evidence/pg-verify.json --out-md docs/evidence/pg-verify.md --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.444 秒 | docs/evidence/26-pg-verify.log |
-| 27-pg-break | `python ops/restore/drill_break.py --instance pgdrill-064520 --backend postgres --table audit_events --mode delete-row --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.387 秒 | docs/evidence/27-pg-break.log |
-| 28-pg-verify-fail | `python ops/restore/verify_restore.py --snapshot var/drill/native/snapshot.json --instance pgdrill-064520 --backend postgres --out-json docs/evidence/pg-verify-fail.json --out-md docs/evidence/pg-verify-fail.md --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.435 秒 | docs/evidence/28-pg-verify-fail.log |
-| 29-pg-delete | `python ops/restore/delete_instance.py --instance pgdrill-064520 --backend postgres --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.647 秒 | docs/evidence/29-pg-delete.log |
-| 30-pg-stop-source | `python scripts/pg_native_stop.py --work var/drill/native --port 5434`（停止后删除 `var/drill/pgpass/source.pgpass`） | 0.592 秒 | docs/evidence/30-pg-stop-source.log |
+| 20-pg-source | `python scripts/pg_native_source.py --work var/drill/native --archive-dir var/drill/native/wal`（不传 --port，initdb 后自动挑 5434；源集群是本次新建，不是预置实例） | 6.795 秒 | docs/evidence/20-pg-source.log |
+| 21-pg-base-backup | `python ops/restore/base_backup.py --env test --backup-dir var/drill/native/backups --json docs/evidence/pg-base-backup.json` | 7.887 秒 | docs/evidence/21-pg-base-backup.log |
+| 22-pg-snapshot-source | `python ops/restore/snapshot_source.py --instance source --backend postgres --out var/drill/native/snapshot.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.721 秒 | docs/evidence/22-pg-snapshot-source.log |
+| 23-pg-target-and-drift | `python scripts/pg_native_drift.py --work var/drill/native --port 5434 --archive-dir var/drill/native/wal` | 3.348 秒 | docs/evidence/23-pg-target-and-drift.log |
+| 24-pg-pitr-restore | `python ops/restore/pitr_restore.py --env test --backend postgres --bastion-cidr 10.20.5.0/24 --target-time 2026-12-12T15:41:19+08:00 --new-instance-name pgdrill-074122 --whitelist-out docs/evidence/whitelist-postgres.json --json docs/evidence/pg-pitr-summary.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 10.516 秒 | docs/evidence/24-pg-pitr-restore.log |
+| 78-ac3-live-whitelist（apply-whitelist） | `python scripts/capture_live_whitelist.py --instance pgdrill-074122 --state-dir var/drill/native/state --backup-dir var/drill/native/backups`（读 pitr_restore 启动前写入的 pg_hba，查服务端 `pg_hba_file_rules` 并实拍） | 6.423 秒 | docs/evidence/78-ac3-live-whitelist.log |
+| 26-pg-verify | `python ops/restore/verify_restore.py --snapshot var/drill/native/snapshot.json --instance pgdrill-074122 --backend postgres --out-json docs/evidence/pg-verify.json --out-md docs/evidence/pg-verify.md --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.638 秒 | docs/evidence/26-pg-verify.log |
+| 27-pg-break | `python ops/restore/drill_break.py --instance pgdrill-074122 --backend postgres --table audit_events --mode delete-row --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.599 秒 | docs/evidence/27-pg-break.log |
+| 28-pg-verify-fail | `python ops/restore/verify_restore.py --snapshot var/drill/native/snapshot.json --instance pgdrill-074122 --backend postgres --out-json docs/evidence/pg-verify-fail.json --out-md docs/evidence/pg-verify-fail.md --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 0.626 秒 | docs/evidence/28-pg-verify-fail.log |
+| 29-pg-delete | `python ops/restore/delete_instance.py --instance pgdrill-074122 --backend postgres --state-dir var/drill/native/state --backup-dir var/drill/native/backups` | 1.281 秒 | docs/evidence/29-pg-delete.log |
+| 30-pg-stop-source | `python scripts/pg_native_stop.py --work var/drill/native --port 5434`（停止后删除 `var/drill/pgpass/source.pgpass`） | 3.564 秒 | docs/evidence/30-pg-stop-source.log |
 
 恢复日志摘录见 `docs/evidence/25-pg-recovery.log`（只保留 redo/recovery/promote 行，
 本机回环地址替换为 `<local>`）；机器可读汇总见 `docs/evidence/pg-native-summary.json`。
@@ -120,7 +120,7 @@ TABLE audit_events row_count expected=1200 actual=1199 FAIL
 ## 删除临时实例
 
 ```bash
-bash ops/restore/delete_instance.sh --instance pgdrill-064520
+bash ops/restore/delete_instance.sh --instance pgdrill-074122
 ```
 
 删除实测 `docs/evidence/29-pg-delete.log`：`existed=true`、`status=deleted`、`EXIT=0`；
@@ -134,7 +134,7 @@ bash ops/restore/delete_instance.sh --instance pgdrill-064520
 启动前自检（无弱认证行、`host` 规则恰好 3 条、非回环地址只有堡垒网段、无 `0.0.0.0/0`），
 不合格就删掉刚复制的 data 目录并退出 3，实例不会起来；启动后再查 `pg_hba_file_rules` 复核，
 两份结果都写进实例的 `whitelist.json`。第 78 步 `apply-whitelist` 用
-`scripts/capture_live_whitelist.py --instance pgdrill-064520` 读回该 JSON 与运行中服务端规则，
+`scripts/capture_live_whitelist.py --instance pgdrill-074122` 读回该 JSON 与运行中服务端规则，
 得到 3 条 host 规则（2 条回环 + 唯一堡垒网段）：
 
 ```
@@ -148,7 +148,7 @@ bash ops/restore/delete_instance.sh --instance pgdrill-064520
 `ASSERT_ONE_NON_LOOPBACK_HOST_RULE`、`ASSERT_ADDRESS_BASTION`、`ASSERT_NETMASK_BASTION`、
 `ASSERT_AUTH_METHOD`、`ASSERT_ALL_HOST_RULES_SCRAM`、`ASSERT_NO_WORLD_OPEN`、
 `ASSERT_WHITELIST_JSON_AGREES`）；截图 `docs/evidence/screenshots/78-ac3-live-instance.png`
-（24686 字节，sha256 `4d220cb4e5292d59340014d30fa2ceb92bb80f7e8fb0bc78848e452c9bc65624`）是该真实
+（24417 字节，sha256 `726e43e3410d7f51101c6846a8e097b4c54c66e1dcfe22f3f2342a8f99237574`）是该真实
 输出的渲染，页头写“pitr_restore --bastion-cidr 自动写入的 pg_hba_file_rules（真实 PG16 实例）”。
 它证明的是真实数据面的 HBA 规则；控制面接口桩仍见 `72-cloud-api.log`/`73-ac3-cloud-sg.png`，
 不替代本节。
@@ -163,27 +163,27 @@ PG16 真实 `pg_basebackup` + 归档 WAL 回放，不是模拟。请求与响应
 
 | 项目 | 值 |
 | --- | --- |
-| 实例 | cloud-064325 |
-| 目标时间点 | 2026-12-12T14:43:22+08:00（UTC 06:43:22Z） |
-| 基础备份 | base-20261212T064320Z |
+| 实例 | cloud-073921 |
+| 目标时间点 | 2026-12-12T15:39:19+08:00（UTC 07:39:19Z） |
+| 基础备份 | base-20261212T073912Z |
 | 数据面 | postgres16-native（真实 PG16.4） |
-| 安全组（API 响应） | `sg-cloud-064325`，policy `bastion-only`，ingress 仅 `tcp/5432 10.20.5.0/24`，egress 空 |
-| 恢复动作 | 8.688 秒 = `copy_seconds` 0.797 + `start_seconds` 6.094 + `promote_wait_seconds` 1.797（`replay_seconds` 7.891 = 6.094 + 1.797） |
-| 脚本内 | `duration_seconds` 10.544 秒 |
-| 恢复耗时分解（provider recovery: copy/start/promote，秒） | `copy_seconds` 0.797 + `start_seconds` 6.094 + `promote_wait_seconds` 1.797 = `total_seconds` 8.688；`duration_seconds` 10.544（接口桩 + 本机 PG16 数据面编排，**非云恢复耗时、不用于 RTO**） |
-| 云控制台/Provider 证据链接（截图或 API 响应 id） | 本环境无云控制台；API 响应 id `cloud-064325` 见 `cloud-api.json`，安全组帧 `screenshots/85-cloud-whitelist-sg.png`；接入真实云后补控制台截图与 provider recovery 秒数 |
-| 创建到删除（83 创建 21.394 秒 + 87 收尾 5.227 秒，含源/备份/校验/删除） | 26.621 秒 |
+| 安全组（API 响应） | `sg-cloud-073921`，policy `bastion-only`，ingress 仅 `tcp/5432 10.20.5.0/24`，egress 空 |
+| 恢复动作 | 7.281 秒 = `copy_seconds` 3.875 + `start_seconds` 2.641 + `promote_wait_seconds` 0.765（`replay_seconds` 3.406 = 2.641 + 0.765） |
+| 脚本内 | `duration_seconds` 9.619 秒 |
+| 恢复耗时分解（provider recovery: copy/start/promote，秒） | `copy_seconds` 3.875 + `start_seconds` 2.641 + `promote_wait_seconds` 0.765 = `total_seconds` 7.281；`duration_seconds` 9.619（接口桩 + 本机 PG16 数据面编排，**非云恢复耗时、不用于 RTO**） |
+| 云控制台/Provider 证据链接（截图或 API 响应 id） | 本环境无云控制台；API 响应 id `cloud-073921` 见 `cloud-api.json`，安全组帧 `screenshots/85-cloud-whitelist-sg.png`；接入真实云后补控制台截图与 provider recovery 秒数 |
+| 创建到删除（83 创建 31.002 秒 + 87 收尾 3.34 秒，含源/备份/校验/删除） | 34.342 秒 |
 | 校验 | 创建后 `VERDICT: PASS` 8/8；删 1 行后 `VERDICT: FAIL`，`FAILED_TABLES: audit_events` |
-| 删除 | `DELETE_INSTANCE instance=cloud-064325 backend=cloud existed=true status=deleted`，`CLOUD_DELETE_EXIT: 0` |
+| 删除 | `DELETE_INSTANCE instance=cloud-073921 backend=cloud existed=true status=deleted`，`CLOUD_DELETE_EXIT: 0` |
 
 安全组不是本地手写的：`cloud-whitelist.json` 的 `security_group` 直接来自 API 响应
 （`WHITELIST_SG_SOURCE: cloud API response (POST /instances)`），`85-cloud-sg-equal.log`
 的 `SG_EQUAL: 1` 证明两者逐字相等；`86-cloud-sg-check.log` 再对 AWS
 `describe-security-groups` 形状的导出做漂移校验（`SECURITY_GROUP_RESULT: PASS`、
-`DRIFT_COUNT: 0`）。同一 SG 响应的可视化帧见 `85-cloud-sg-frame.log` / `screenshots/85-cloud-whitelist-sg.png`（1180x1188、43466 字节、sha256 `851a866fdeb3a2b399b4c79f82b620a47bc9dcff3525b582890ff0bf1a58e949`）。实例内 `pg_hba_file_rules` 作为主机层纵深防御见
+`DRIFT_COUNT: 0`）。同一 SG 响应的可视化帧见 `85-cloud-sg-frame.log` / `screenshots/85-cloud-whitelist-sg.png`（1180x1188、43675 字节、sha256 `6be1a1e7f5f7ccfd058e83d1f9022df0c075fb31a1d57e220ba7cc734de8b2b9`）。实例内 `pg_hba_file_rules` 作为主机层纵深防御见
 `84-cloud-pg-hba.log`：`RULE_COUNT: 3`（回环 2 + 唯一堡垒 1），7 项断言全 PASS，
-截图 `screenshots/84-cloud-pg-hba.png`（1180x490、24663 字节、sha256
-`35c1759c2c6093b6920bb16aa20769de998d401c5d76b7594be8c3859a301697`）。
+截图 `screenshots/84-cloud-pg-hba.png`（1180x490、24560 字节、sha256
+`ef27a8add5ffcbcd438b72ba161418186b54f5435eb2400863e00edfdd64d276`）。
 
 对接真实云只改 `cloud_stub.py` 三处：`_create_backend()`（调厂商按时间点恢复 API）、
 `_delete_backend()`（删实例）、`delete_command()`（打印厂商删除命令）；调用形状
@@ -193,7 +193,7 @@ PG16 真实 `pg_basebackup` + 归档 WAL 回放，不是模拟。请求与响应
 ## 附：SQLite 离线复跑（次要，不是主证据）
 
 无 PostgreSQL 的机器可执行 `python scripts/run_evidence.py`，同一套校验口径会跑
-`drill-064257`：恢复 0.46 秒（端到端），白名单同样由 `--bastion-cidr`
+`drill-073821`：恢复 1.206 秒（脚本内），白名单同样由 `--bastion-cidr`
 写入，PASS 8/8，删 1 行后
 FAIL 并点名 `audit_events`。日志见 `docs/evidence/03-pitr-restore.log`、
 `docs/evidence/verify-pass.log`、`docs/evidence/verify-fail.log`。
@@ -204,7 +204,7 @@ FAIL 并点名 `audit_events`。日志见 `docs/evidence/03-pitr-restore.log`、
 | --- | --- |
 | 桶对象 | `var/drill/fc-backups/bucket/test/pg-dump-2026-12-12.dump.enc` |
 | 解封后格式 | pg_dump 自定义归档（PGDMP），见 32-fc-dump-container.log |
-| 恢复到的临时库 | fc-logical-061905（RSTOR4 信封，KEY_ID local:275c12d4） |
+| 恢复到的临时库 | fc-logical-073948（RSTOR4 信封，KEY_ID local:0675568c） |
 | 恢复后校验 | PASS（8/8 张表通过） |
 
 `pg_restore --list` 的原始输出见 `docs/evidence/pg-restore-list.log`。

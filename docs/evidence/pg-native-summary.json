@@ -1,21 +1,21 @@
 {
-  "instance": "pgdrill-064520",
+  "instance": "pgdrill-074122",
   "source_port": 5434,
-  "target": "2026-12-12T14:45:18.158996+08:00",
-  "target_utc": "2026-12-12T06:45:18.158996Z",
-  "base_id": "base-20261212T064515Z",
+  "target": "2026-12-12T15:41:19.843553+08:00",
+  "target_utc": "2026-12-12T07:41:19.843553Z",
+  "base_id": "base-20261212T074111Z",
   "initdb_source": "var/drill/native/source/data",
   "initdb": true,
   "reuse_source": false,
-  "base_backup_seconds": 1.547,
+  "base_backup_seconds": 7.047,
   "base_backup_bytes": 49857855,
   "base_backup_files": 1302,
   "server_version": "postgres (PostgreSQL) 16.4",
-  "copy_seconds": 1.266,
-  "start_seconds": 1.172,
-  "promote_wait_seconds": 0.094,
-  "replay_seconds": 1.266,
-  "total_seconds": 2.532,
+  "copy_seconds": 1.922,
+  "start_seconds": 4.938,
+  "promote_wait_seconds": 1.453,
+  "replay_seconds": 6.391,
+  "total_seconds": 8.313,
   "recovery_lines": 7,
   "verify": "PASS",
   "verify_tables": 8,
@@ -31,67 +31,67 @@
     {
       "log": "20-pg-source.log",
       "command": "python scripts/pg_native_source.py --work var/drill/native --bin-dir C:\\pgsql16\\bin --archive-dir var/drill/native/wal",
-      "elapsed": 5.383,
+      "elapsed": 6.795,
       "exit": 0
     },
     {
       "log": "21-pg-base-backup.log",
       "command": "python ops/restore/base_backup.py --env test --backup-dir var/drill/native/backups --json docs/evidence/pg-base-backup.json",
-      "elapsed": 2.056,
+      "elapsed": 7.887,
       "exit": 0
     },
     {
       "log": "22-pg-snapshot-source.log",
       "command": "python ops/restore/snapshot_source.py --instance source --backend postgres --out var/drill/native/snapshot.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups",
-      "elapsed": 0.456,
+      "elapsed": 0.721,
       "exit": 0
     },
     {
       "log": "23-pg-target-and-drift.log",
       "command": "python scripts/pg_native_drift.py --work var/drill/native --port 5434 --archive-dir var/drill/native/wal",
-      "elapsed": 2.12,
+      "elapsed": 3.348,
       "exit": 0
     },
     {
       "log": "24-pg-pitr-restore.log",
-      "command": "python ops/restore/pitr_restore.py --env test --backend postgres --target-time 2026-12-12T14:45:18.158996+08:00 --new-instance-name pgdrill-064520 --bastion-cidr 10.20.5.0/24 --whitelist-out docs/evidence/whitelist-postgres.json --json docs/evidence/pg-pitr-summary.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups",
-      "elapsed": 4.536,
+      "command": "python ops/restore/pitr_restore.py --env test --backend postgres --target-time 2026-12-12T15:41:19.843553+08:00 --new-instance-name pgdrill-074122 --bastion-cidr 10.20.5.0/24 --whitelist-out docs/evidence/whitelist-postgres.json --json docs/evidence/pg-pitr-summary.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups",
+      "elapsed": 10.516,
       "exit": 0
     },
     {
       "log": "78-ac3-live-whitelist.log",
-      "command": "python scripts/capture_live_whitelist.py --instance pgdrill-064520 --state-dir var/drill/native/state --work var/drill/native --backup-dir var/drill/native/backups --archive-dir var/drill/native/wal --bin-dir C:\\pgsql16\\bin",
-      "elapsed": 3.884,
+      "command": "python scripts/capture_live_whitelist.py --instance pgdrill-074122 --state-dir var/drill/native/state --work var/drill/native --backup-dir var/drill/native/backups --archive-dir var/drill/native/wal --bin-dir C:\\pgsql16\\bin",
+      "elapsed": 6.423,
       "exit": 0
     },
     {
       "log": "26-pg-verify.log",
-      "command": "python ops/restore/verify_restore.py --snapshot var/drill/native/snapshot.json --instance pgdrill-064520 --backend postgres --out-json docs/evidence/pg-verify.json --out-md docs/evidence/pg-verify.md --state-dir var/drill/native/state --backup-dir var/drill/native/backups",
-      "elapsed": 0.444,
+      "command": "python ops/restore/verify_restore.py --snapshot var/drill/native/snapshot.json --instance pgdrill-074122 --backend postgres --out-json docs/evidence/pg-verify.json --out-md docs/evidence/pg-verify.md --state-dir var/drill/native/state --backup-dir var/drill/native/backups",
+      "elapsed": 0.638,
       "exit": 0
     },
     {
       "log": "27-pg-break.log",
-      "command": "python ops/restore/drill_break.py --instance pgdrill-064520 --backend postgres --table audit_events --mode delete-row --state-dir var/drill/native/state --backup-dir var/drill/native/backups",
-      "elapsed": 0.387,
+      "command": "python ops/restore/drill_break.py --instance pgdrill-074122 --backend postgres --table audit_events --mode delete-row --state-dir var/drill/native/state --backup-dir var/drill/native/backups",
+      "elapsed": 0.599,
       "exit": 0
     },
     {
       "log": "28-pg-verify-fail.log",
-      "command": "python ops/restore/verify_restore.py --snapshot var/drill/native/snapshot.json --instance pgdrill-064520 --backend postgres --out-json docs/evidence/pg-verify-fail.json --out-md docs/evidence/pg-verify-fail.md --state-dir var/drill/native/state --backup-dir var/drill/native/backups",
-      "elapsed": 0.435,
+      "command": "python ops/restore/verify_restore.py --snapshot var/drill/native/snapshot.json --instance pgdrill-074122 --backend postgres --out-json docs/evidence/pg-verify-fail.json --out-md docs/evidence/pg-verify-fail.md --state-dir var/drill/native/state --backup-dir var/drill/native/backups",
+      "elapsed": 0.626,
       "exit": 1
     },
     {
       "log": "29-pg-delete.log",
-      "command": "python ops/restore/delete_instance.py --instance pgdrill-064520 --backend postgres --state-dir var/drill/native/state --backup-dir var/drill/native/backups",
-      "elapsed": 0.647,
+      "command": "python ops/restore/delete_instance.py --instance pgdrill-074122 --backend postgres --state-dir var/drill/native/state --backup-dir var/drill/native/backups",
+      "elapsed": 1.281,
       "exit": 0
     },
     {
       "log": "30-pg-stop-source.log",
       "command": "python scripts/pg_native_stop.py --work var/drill/native --port 5434",
-      "elapsed": 0.592,
+      "elapsed": 3.564,
       "exit": 0
     }
   ]

@@ -1,8 +1,8 @@
 $ python scripts/render_sg_frame.py --api docs/evidence/cloud-api.json --whitelist docs/evidence/cloud-whitelist.json --export docs/evidence/cloud-sg-export.json --sg-equal-log docs/evidence/85-cloud-sg-equal.log --drift-log docs/evidence/86-cloud-sg-check.log --out docs/evidence/screenshots/85-cloud-whitelist-sg.png
 
-SG_FRAME_INPUT_API: docs\evidence\cloud-api.json sha256=b989da4e8790426ea6b5284345fce5abbfe68a01858c6147bfe2cca22a7482d2
-SG_FRAME_INPUT_WHITELIST: docs\evidence\cloud-whitelist.json sha256=c5fac6b2fbff297066177429267ba7709b4a1a631152b3accd4cc423ad66b6e9
-SG_FRAME_INPUT_EXPORT: docs\evidence\cloud-sg-export.json sha256=51826ea09ad96cd7bbf2e5d426f6f8359542ef245a5173da72c83cc88b3ea2e8
+SG_FRAME_INPUT_API: docs\evidence\cloud-api.json sha256=52657b32c1d129c1e403581bc983dfd201ad268a75e8967a633b51d9b9c7a8ca
+SG_FRAME_INPUT_WHITELIST: docs\evidence\cloud-whitelist.json sha256=7325407f287904df75085cdffb900533ecdc9be24f4ac85ca7578130af7bf18d
+SG_FRAME_INPUT_EXPORT: docs\evidence\cloud-sg-export.json sha256=20b98da054450f454ddb95ac12946b7747f86ea290eec54d9731c698d4a9f1a4
 SG_FRAME_INGRESS: [{"cidr": "10.20.5.0/24", "port": 5432, "proto": "tcp"}]
 SG_FRAME_EGRESS_COUNT: 0
 SG_FRAME_SG_EQUAL: 1
@@ -10,9 +10,9 @@ SG_FRAME_DRIFT_COUNT: 0
 BROWSER: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
 SG_FRAME: docs\evidence\screenshots\85-cloud-whitelist-sg.png
 SG_FRAME_SIZE: 1180x1188
-SG_FRAME_BYTES: 43466
-SG_FRAME_SHA256: 851a866fdeb3a2b399b4c79f82b620a47bc9dcff3525b582890ff0bf1a58e949
+SG_FRAME_BYTES: 43675
+SG_FRAME_SHA256: 6be1a1e7f5f7ccfd058e83d1f9022df0c075fb31a1d57e220ba7cc734de8b2b9
 RESULT: PASS
 
-ELAPSED_SECONDS=3.428
+ELAPSED_SECONDS=5.678
 EXIT=0

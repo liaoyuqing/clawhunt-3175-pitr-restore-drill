@@ -32,6 +32,20 @@ CANDIDATES = (
     ("{env}/logical-{day}.sqlite.enc", "sqlite"),
 )
 
+ROOT = Path(__file__).resolve().parents[2]
+TEMP_PLAINTEXT_DIR = ROOT / "var" / "drill" / "tmp"
+
+
+def plaintext_dir() -> Path:
+    """The only place a decrypted dump may touch disk: var/drill/tmp.
+
+    var/ is gitignored and the directory is owner-only, so the decrypted
+    plaintext never lands in the repository, a system temp dir shared with
+    other users, or a path tracked by git.
+    """
+    keys.restrict_dir(TEMP_PLAINTEXT_DIR)
+    return TEMP_PLAINTEXT_DIR
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -94,11 +108,15 @@ def import_custom(provider, name: str, payload: bytes) -> None:
     # byte for byte and handed to pg_restore, never re-encoded.
     pg_restore = pgbin.find_tool("pg_restore")
     pg = provider.conn_kwargs(provider.db_name(name))
-    with tempfile.NamedTemporaryFile(suffix=".dump", delete=False) as handle:
-        handle.write(payload)
-        temp_path = handle.name
-    keys.restrict(temp_path)
+    folder = plaintext_dir()
+    handle = tempfile.NamedTemporaryFile(
+        suffix=".dump", dir=str(folder), delete=False)
+    temp_path = handle.name
     try:
+        with handle:
+            handle.write(payload)
+        keys.restrict(temp_path)
+        print("TEMP_PLAINTEXT_PATH: " + str(Path(temp_path).relative_to(ROOT)))
         env = dict(os.environ)
         env["PGPASSWORD"] = pg["password"]
         cmd = [pg_restore, "--no-owner", "--exit-on-error",
@@ -109,7 +127,14 @@ def import_custom(provider, name: str, payload: bytes) -> None:
             raise BackendError("pg_restore failed: "
                                + proc.stderr.decode("utf-8", "replace")[:300])
     finally:
+        # Covers success, pg_restore failure, a formatting error and Ctrl-C.
         keys.discard(temp_path)
+        if os.path.exists(temp_path):
+            print("TEMP_PLAINTEXT_AFTER_EXIT 1")
+            raise BackendError(
+                "decrypted dump plaintext still exists after restore: "
+                + str(temp_path))
+        print("TEMP_PLAINTEXT_AFTER_EXIT 0")
 
 
 def describe_payload(fmt: str, payload: bytes) -> dict:

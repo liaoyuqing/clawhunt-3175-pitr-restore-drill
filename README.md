@@ -188,7 +188,9 @@ RESTORE_KEK_FILE=%USERPROFILE%/drill-secrets/kek.key  # 本地 KEK 必须显式�
 
 - `postgres` 后端的内层是标准 `pg_dump --format=custom`（-Fc）归档（明文以 `PGDMP` 开头），
   由 `make_demo_data.py --emit-dump --dump-format custom` 直接调 `pg_dump` 产出；
-- 恢复时 `logical_restore.py` 解密后把字节原样写到临时文件交给 `pg_restore`，不重新编码；
+- 恢复时 `logical_restore.py` 解密后把字节原样写到 gitignored `var/drill/tmp/` 下 0600
+  临时文件交给 `pg_restore`，不重新编码；`finally` 覆盖成功/失败/异常/Ctrl-C，删后断言
+  不存在并输出 `TEMP_PLAINTEXT_AFTER_EXIT 0`；威胁模型只防其他本机用户；
 - `sqlite` 后端的内层是数据库文件本身，`sql` 后端的内层是 `INSERT` 语句。
 
 ```bash
@@ -225,7 +227,7 @@ python ops/restore/pg_native_drill.py   # ③ 有 PG16 二进制的机器：自�
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志与截图
 # 可选：额外在可达的 PostgreSQL 上复跑（设置 RESTORE_PG_*），并在本机归档机上产真 -Fc：
 # RESTORE_FC_PG_PORT=55433 python scripts/run_evidence.py
-python -m pytest tests -ra              # 61 个用例，60 passed + 1 skipped（带 RESTORE_PG_*）
+python -m pytest tests -ra              # 62 个用例，61 passed + 1 skipped（带 RESTORE_PG_*）
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →

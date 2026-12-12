@@ -2,27 +2,27 @@
   "operation": "pitr_restore",
   "env": "test",
   "backend": "sqlite",
-  "instance": "drill-064257",
+  "instance": "drill-073821",
   "target_time": {
-    "requested": "2026-12-12T06:42:57Z",
-    "utc": "2026-12-12T06:42:57Z",
-    "beijing": "2026-12-12T14:42:57+08:00",
-    "input": "2026-12-12T14:42:57+08:00"
+    "requested": "2026-12-12T07:38:21Z",
+    "utc": "2026-12-12T07:38:21Z",
+    "beijing": "2026-12-12T15:38:21+08:00",
+    "input": "2026-12-12T15:38:21+08:00"
   },
-  "base_backup": "20261210T060000Z",
-  "base_time": "2026-12-10T06:00:00Z",
+  "base_backup": "20261210T070000Z",
+  "base_time": "2026-12-10T07:00:00Z",
   "dry_run": false,
-  "dsn_masked": "sqlite:///instances/drill-064257/instance.db",
+  "dsn_masked": "sqlite:///instances/drill-073821/instance.db",
   "whitelist": {
     "allowed_cidrs": [
       "10.20.5.0/24"
     ],
     "policy": "bastion-only",
-    "security_group": "sg-drill-064257"
+    "security_group": "sg-drill-073821"
   },
   "status": "created",
-  "whitelist_file": "var\\drill\\state\\instances\\drill-064257\\whitelist.json",
-  "duration_seconds": 0.305,
+  "whitelist_file": "var\\drill\\state\\instances\\drill-073821\\whitelist.json",
+  "duration_seconds": 0.833,
   "replay": {
     "insert": 42,
     "update": 13,
@@ -30,6 +30,6 @@
     "total": 58,
     "available": 58,
     "base_rows": 1337,
-    "base_id": "20261210T060000Z"
+    "base_id": "20261210T070000Z"
   }
 }

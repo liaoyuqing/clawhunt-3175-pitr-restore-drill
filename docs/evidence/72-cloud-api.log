@@ -1,13 +1,13 @@
 $ python scripts/cloud_api_demo.py --screenshot docs/evidence/screenshots/73-ac3-cloud-sg.png
 
-MOCK_CLOUD_API_ENDPOINT http://127.0.0.1:56137
+MOCK_CLOUD_API_ENDPOINT http://127.0.0.1:49938
 MOCK_CLOUD_API_MODE interface-stub (not a production console)
 BASTION_CIDR 10.20.5.0/24
 REQUEST POST /instances {"name": "ac3-demo", "bastion_cidr": "10.20.5.0/24"}
 RESPONSE_STATUS 201
 RESPONSE_JSON:
 {
-  "request_id": "req-e5c2b11abd47",
+  "request_id": "req-d5759b04e4c3",
   "simulated": true,
   "mock": true,
   "note": "mock cloud API interface stub (not a production console)",
@@ -34,13 +34,13 @@ RESPONSE_JSON:
       ]
     }
   },
-  "created_at": "2026-12-12T06:43:59Z"
+  "created_at": "2026-12-12T07:39:58Z"
 }
 REQUEST GET /instances/ac3-demo
 RESPONSE_STATUS 200
 RESPONSE_JSON:
 {
-  "request_id": "req-e5c2b11abd47",
+  "request_id": "req-d5759b04e4c3",
   "simulated": true,
   "mock": true,
   "note": "mock cloud API interface stub (not a production console)",
@@ -67,7 +67,7 @@ RESPONSE_JSON:
       ]
     }
   },
-  "created_at": "2026-12-12T06:43:59Z"
+  "created_at": "2026-12-12T07:39:58Z"
 }
 INGRESS=["10.20.5.0/24"]
 DEFAULT_SG_BOUND=false
@@ -76,7 +76,7 @@ REQUEST DELETE /instances/ac3-demo
 RESPONSE_STATUS 200
 RESPONSE_JSON:
 {
-  "request_id": "req-da113cff1363",
+  "request_id": "req-997c72504e03",
   "simulated": true,
   "instance": {
     "name": "ac3-demo",
@@ -103,11 +103,11 @@ ASSERT delete_200=1
 ASSERT get_after_delete_404=1
 SCREENSHOT docs/evidence/screenshots/73-ac3-cloud-sg.png
 SCREENSHOT_SIZE 1180x1082
-SCREENSHOT_BYTES 28331
-SCREENSHOT_SHA256 6994d99aacd4910e9061788c050a6601f89792e00ff23d1d61a73acdbe6d37f1
+SCREENSHOT_BYTES 28359
+SCREENSHOT_SHA256 75231a4bee782ab71d98a4377caa506a2b613b2545fd368d8709efd639b132c6
 SCREENSHOT_BROWSER C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
 RESULT PASS
 EXIT=0
 
-ELAPSED_SECONDS=4.744
+ELAPSED_SECONDS=6.394
 EXIT=0
