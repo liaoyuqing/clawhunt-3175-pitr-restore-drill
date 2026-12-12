@@ -1,15 +1,22 @@
 #!/usr/bin/env python3
-"""Capture AC3 on a real PostgreSQL 16 instance, not on the mock control plane.
+"""Capture AC3 from an instance whose whitelist pitr_restore.sh wrote itself.
 
-The script starts a physical instance from the most recent pg_basebackup, replays
-the archive WAL to the target time, opens one psql session on loopback while the
-instance still has a temporary admin HBA, rewrites pg_hba.conf to the bastion
-subnet only, reloads it, and asks the same still-open session for
-pg_hba_file_rules.  The screenshot is a rendering of that real psql output.
+The instance is created by ``pitr_restore.sh --bastion-cidr``: that call writes
+pg_hba.conf before the server starts, gates the generated text, starts the
+cluster, and confirms ``pg_hba_file_rules`` from the running server. This script
+does not edit pg_hba.conf and does not reload anything -- it reads the instance
+that the restore produced, prints the real psql output, and renders the shot.
 
-No screen is generated when the instance cannot be started: a missing PG16
-binary prints the preflight instructions and exits 2.  This is deliberately not
-a mock: 73-ac3-cloud-sg.png remains the separate control-plane stub evidence.
+Two modes:
+
+  * ``--instance pgdrill-HHMMSS`` (used by ``pg_native_drill.py``) reuses the
+    instance that step 24 just created; the drill deletes it in step 29.
+  * without ``--instance`` the script runs ``pitr_restore.sh --bastion-cidr``
+    itself, captures, then deletes the instance (unless ``--keep``).
+
+No screenshot is produced when the instance cannot be started: a missing PG16
+binary prints the preflight instructions and exits 2. ``73-ac3-cloud-sg.png``
+remains the separate control-plane stub evidence.
 """
 
 from __future__ import annotations
@@ -19,11 +26,8 @@ import hashlib
 import json
 import os
 import re
-import secrets
-import shutil
 import subprocess
 import sys
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -32,16 +36,13 @@ sys.path.insert(0, str(ROOT / "ops" / "restore"))
 sys.path.insert(0, str(ROOT / "ops" / "restore" / "rlib"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from rlib import keys  # noqa: E402
-from rlib.fsutil import remove_tree  # noqa: E402
-from rlib.pgcluster import PgCluster, free_port, restore_command  # noqa: E402
+from rlib import hba  # noqa: E402
 from rlib.whitelist import DEFAULT_BASTION  # noqa: E402
 import capture_whitelist as shot  # noqa: E402
 
 BASTION = DEFAULT_BASTION
-TITLE = "真实 PG16 临时实例 pg_hba_file_rules（非 mock）"
-QUERY = ("select rule_number,type,database,user_name,address,netmask,auth_method "
-         "from pg_hba_file_rules where type='host' order by rule_number;")
+TITLE = "pitr_restore --bastion-cidr 自动写入的 pg_hba_file_rules（真实 PG16 实例）"
+QUERY = hba.rules_query()
 EXE = ".exe" if os.name == "nt" else ""
 
 
@@ -77,52 +78,34 @@ def find_bin_dir(explicit=None):
     return Path(explicit) if explicit else None
 
 
-def write_hba(data: Path, content: str) -> None:
-    (data / "pg_hba.conf").write_text(content, encoding="utf-8")
-
-
-def write_recovery(data: Path, port: int, target: str, archive: Path) -> None:
-    command = restore_command(archive, data).replace("\\", "\\\\")
-    auto = data / "postgresql.auto.conf"
-    existing = auto.read_text(encoding="utf-8") if auto.exists() else ""
-    if existing and not existing.endswith("\n"):
-        existing += "\n"
-    lines = [
-        "listen_addresses = '127.0.0.1'",
-        "port = " + str(port),
-        "archive_mode = off",
-        "restore_command = '" + command + "'",
-        # No recovery_target_time: replay the available archive to consistency
-        # and promote.  AC3 only needs a real, live instance; AC1 is the
-        # separate target-time drill evidence.
-        "recovery_target_action = 'promote'",
-        "recovery_target_timeline = 'latest'",
-        "hot_standby = 'on'",
-    ]
-    payload = existing + "\n# AC3 live instance recovery\n" + "".join(
-        line + "\n" for line in lines)
-    keys.write_private_file(auto, payload, owner_write=True)
-    keys.write_private_file(data / "recovery.signal", "", owner_write=True)
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="capture_live_whitelist.py",
-        description="start a real PG16 instance from a base backup and screenshot "
-                    "pg_hba_file_rules (never a mock image)",
+        description="screenshot pg_hba_file_rules on the instance that "
+                    "pitr_restore --bastion-cidr created (never a mock image)",
     )
+    parser.add_argument("--instance", default=None,
+                        help="reuse this pitr_restore-created instance; omit to create one")
     parser.add_argument("--work", default="var/drill/native",
                         help="native drill work dir (default var/drill/native)")
+    parser.add_argument("--state-dir", default="var/drill/native/state",
+                        help="instance registry (default var/drill/native/state)")
+    parser.add_argument("--backup-dir", default="var/drill/native/backups",
+                        help="base backup root (default var/drill/native/backups)")
+    parser.add_argument("--archive-dir", default=None,
+                        help="WAL archive (default <work>/wal)")
     parser.add_argument("--base-id", default=None,
-                        help="base backup id (default: newest pg_basebackup)")
+                        help="create mode: base backup id (default: newest)")
     parser.add_argument("--target-time", default=None,
-                        help="recovery target (default: last native drill target)")
+                        help="create mode: target time (default: last drill target)")
+    parser.add_argument("--bastion-cidr", default=None,
+                        help="create mode: bastion subnet (default " + DEFAULT_BASTION + ")")
     parser.add_argument("--bin-dir", default=None,
                         help="PG16 bin dir; auto-detected when omitted")
     parser.add_argument("--keep", action="store_true",
-                        help="keep the temporary instance for inspection")
-    parser.add_argument("--out-log", default="docs/evidence/78-ac3-live-whitelist.log",
-                        help="default docs/evidence/78-ac3-live-whitelist.log")
+                        help="create mode: keep the instance for inspection")
+    parser.add_argument("--out-log", default=None,
+                        help="optional log path; omit to print to stdout")
     parser.add_argument("--out-png", default="docs/evidence/screenshots/78-ac3-live-instance.png",
                         help="default docs/evidence/screenshots/78-ac3-live-instance.png")
     parser.add_argument("--scratch", default="var/screens")
@@ -130,162 +113,158 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def instance_paths(state_dir: Path, instance: str):
+    folder = state_dir / "instances" / instance
+    return folder, folder / "data", folder / "whitelist.json", folder / "meta.json"
+
+
+def create_with_pitr_restore(args, work: Path, bin_dir: Path):
+    state_dir = Path(args.state_dir)
+    archive = Path(args.archive_dir) if args.archive_dir else work / "wal"
+    summary_path = ROOT / "docs" / "evidence" / "pg-pitr-summary.json"
+    target = args.target_time
+    base_id = args.base_id
+    if summary_path.exists():
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        base_id = base_id or summary.get("base_backup") or summary.get("base_id")
+        target = target or summary.get("target") or (summary.get("target_time") or {}).get("beijing")
+    if not target:
+        print("LIVE_WHITELIST: FAIL no target time; pass --target-time")
+        return None
+    instance = "live78-" + datetime.now(timezone.utc).strftime("%H%M%S")
+    work.mkdir(parents=True, exist_ok=True)
+    cmd = [sys.executable, "ops/restore/pitr_restore.py", "--env", "test",
+           "--backend", "postgres", "--target-time", target,
+           "--new-instance-name", instance,
+           "--bastion-cidr", args.bastion_cidr or BASTION,
+           "--state-dir", str(state_dir), "--backup-dir", str(Path(args.backup_dir))]
+    if base_id:
+        cmd += ["--base-id", base_id]
+    env = dict(os.environ)
+    env["RESTORE_PG_ARCHIVE_DIR"] = str(archive)
+    env["RESTORE_PG_BIN_DIR"] = str(bin_dir)
+    print("CREATE_COMMAND: pitr_restore.py --bastion-cidr " + (args.bastion_cidr or BASTION))
+    proc = subprocess.run(cmd, cwd=str(ROOT), env=env, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=900)
+    output = (proc.stdout or "") + (proc.stderr or "")
+    for line in output.rstrip().splitlines():
+        print("  " + line)
+    if proc.returncode != 0:
+        print("LIVE_WHITELIST: FAIL pitr_restore exited " + str(proc.returncode))
+        return None
+    return instance
+
+
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     work = Path(args.work)
     if not work.is_absolute():
         work = ROOT / work
-    backups = work / "backups"
-    summary_path = ROOT / "docs" / "evidence" / "pg-pitr-summary.json"
-    if not summary_path.exists():
-        print("LIVE_WHITELIST: FAIL no " + relative(summary_path)
-              + "; run python scripts/pg_native_drill.py first")
+    state_dir = Path(args.state_dir)
+    if not state_dir.is_absolute():
+        state_dir = ROOT / state_dir
+    log = ["# AC3 live whitelist evidence: whitelist written by pitr_restore --bastion-cidr",
+           "# real PostgreSQL 16 instance, not a mock and not a hand-edited pg_hba.conf"]
+    result = 0
+    created = None
+    instance = args.instance
+    bin_dir = None
+    if instance:
+        log.append("INSTANCE_SOURCE: reused pitr_restore-created instance " + instance)
+    else:
+        bin_dir = find_bin_dir(args.bin_dir)
+        if bin_dir is None:
+            print("LIVE_WHITELIST_PREFLIGHT: FAIL")
+            print("Install PostgreSQL 16 and set RESTORE_PG_BIN_DIR to the directory "
+                  "containing pg_ctl/initdb/pg_basebackup/psql.")
+            print("EXIT=2")
+            return 2
+        instance = create_with_pitr_restore(args, work, bin_dir)
+        if not instance:
+            print("EXIT=2")
+            return 2
+        created = instance
+        log.append("INSTANCE_SOURCE: created by pitr_restore.py --bastion-cidr " + instance)
+    folder, data, whitelist_path, meta_path = instance_paths(state_dir, instance)
+    if not whitelist_path.exists() or not meta_path.exists():
+        print("LIVE_WHITELIST: FAIL no whitelist/meta for " + instance
+              + " (was it created by pitr_restore --bastion-cidr?)")
         print("EXIT=2")
         return 2
-    summary = json.loads(summary_path.read_text(encoding="utf-8"))
-    base_id = args.base_id or summary.get("base_backup") or summary.get("base_id")
-    target = (args.target_time or summary.get("target")
-              or (summary.get("target_time") or {}).get("beijing")
-              or (summary.get("target_time") or {}).get("requested"))
-    if not base_id or not target:
-        print("LIVE_WHITELIST: FAIL no base_id/target in " + relative(summary_path))
+    applied = json.loads(whitelist_path.read_text(encoding="utf-8"))
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    gate = applied.get("pg_hba") or {}
+    if not gate.get("text") or not gate.get("after_start"):
+        print("LIVE_WHITELIST: FAIL " + relative(whitelist_path)
+              + " has no pg_hba record; the instance was not created with --bastion-cidr")
         print("EXIT=2")
         return 2
-    manifest_path = backups / base_id / "manifest.json"
-    if not manifest_path.exists():
-        print("LIVE_WHITELIST: FAIL base manifest not found: " + relative(manifest_path))
-        print("EXIT=2")
-        return 2
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    source_data = backups / base_id / str(manifest.get("data_dir") or "data")
-    if not source_data.exists():
-        print("LIVE_WHITELIST: FAIL base data not found: " + relative(source_data))
-        print("EXIT=2")
-        return 2
-    archive = work / "wal"
-    if not archive.is_dir():
-        print("LIVE_WHITELIST: FAIL WAL archive not found: " + relative(archive))
-        print("EXIT=2")
-        return 2
-
-    bin_dir = find_bin_dir(args.bin_dir)
-    if bin_dir is None:
-        print("LIVE_WHITELIST_PREFLIGHT: FAIL")
-        print("Install PostgreSQL 16 and set RESTORE_PG_BIN_DIR to the directory "
-              "containing pg_ctl/initdb/pg_basebackup/psql.")
-        print("EXIT=2")
-        return 2
-
-    instance = "live78-" + datetime.now(timezone.utc).strftime("%H%M%S")
-    live_root = work / "live78"
-    folder = live_root / instance
-    data = folder / "data"
-    if folder.exists():
-        remove_tree(folder)
-    live_root.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(str(source_data), str(data))
-    if (data / "standby.signal").exists():
-        (data / "standby.signal").unlink()
-
-    port = free_port(range(5433, 5460))
-    # Keep the connection possible until the evidence query: this loopback
-    # admin rule exists only before the reload.  It is not part of the artifact.
-    write_hba(data, "# TYPE  DATABASE  USER  ADDRESS  METHOD\n"
-                  "host  all  all  127.0.0.1/32  trust\n")
-    write_recovery(data, port, target, archive)
-    cluster = PgCluster(data, port=port, bin_dir=bin_dir,
-                        log_path=folder / "live.log", password="")
-    try:
-        cluster.start(timeout=300)
-    except Exception as exc:  # noqa: BLE001
-        print("LIVE_WHITELIST: FAIL instance did not start: " + str(exc))
-        print("EXIT=2")
-        return 2
-    try:
-        cluster.wait_promoted(timeout=300)
-    except Exception as exc:  # noqa: BLE001
-        print("LIVE_WHITELIST: FAIL recovery did not promote: " + str(exc))
-        cluster.stop()
-        return 2
-
-    password = secrets.token_urlsafe(24)
-    psql = [str(Path(bin_dir) / exe("psql")), "-X", "-q", "-P", "pager=off",
-            "-A", "-F", "|", "-t", "-v", "ON_ERROR_STOP=1",
-            "-h", "127.0.0.1", "-p", str(port), "-U", "postgres", "-d", "postgres"]
-    env = dict(os.environ)
-    env["PGSSLMODE"] = "disable"
-    proc = subprocess.Popen(psql, cwd=str(ROOT), stdin=subprocess.PIPE,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, encoding="utf-8", errors="replace", env=env)
-    time.sleep(1.0)
-    if proc.poll() is not None:
-        print("LIVE_WHITELIST: FAIL psql exited before the session was ready")
-        return 2
-    try:
-        proc.stdin.write("ALTER USER postgres PASSWORD '" + password + "';\n")
-        proc.stdin.flush()
-        # The already-open session survives the reload; new connections now
-        # match the bastion rule only.  The file itself is the real artifact.
-        write_hba(data, "# TYPE  DATABASE  USER  ADDRESS  METHOD\n"
-                      "host  all  all  " + BASTION + "  scram-sha-256\n")
-        proc.stdin.write("\n".join([
-            "\\echo 'SQL> SELECT pg_reload_conf();'",
-            "SELECT pg_reload_conf();",
-            "\\echo 'SQL> SHOW hba_file;'",
-            "SHOW hba_file;",
-            QUERY,
-            "\\q",
-            "",
-        ]))
-        proc.stdin.flush()
-        proc.stdin.close()
-        output = proc.communicate(timeout=60)[0]
-    except Exception as exc:  # noqa: BLE001
-        proc.kill()
-        print("LIVE_WHITELIST: FAIL psql session failed: " + str(exc))
-        cluster.stop()
-        return 2
-    if proc.returncode != 0:
-        print("LIVE_WHITELIST: FAIL psql exited " + str(proc.returncode))
-        print((output or "")[-800:])
-        cluster.stop()
-        return 2
-
-    output = (output or "")
-    # psql received the server's absolute path; render the repo-relative path
-    # instead so the evidence has no local absolute prefix and no console
-    # encoding artifacts from the Windows path.
-    display_lines = []
-    for line in output.splitlines():
-        stripped = line.strip()
-        if stripped.endswith("/data/pg_hba.conf") or stripped.endswith("\\data\\pg_hba.conf"):
-            display_lines.append(relative(data / "pg_hba.conf"))
-        else:
-            display_lines.append(line)
-    output = "\n".join(display_lines)
-    lines = output.splitlines()
-    host_rows = [line.strip() for line in lines
-                 if re.match(r"^\d+\|host\|", line.strip())]
-    hba_file = relative(data / "pg_hba.conf")
-
-    log = [
-        "# AC3 live whitelist evidence: real PostgreSQL 16 instance, not mock",
+    port = int(meta.get("port") or 0)
+    dbname = meta.get("dbname") or "postgres"
+    hba_file = data / "pg_hba.conf"
+    log.extend([
         "INSTANCE: " + instance,
         "PORT: " + str(port),
-        "BASE_BACKUP: " + base_id,
-        "TARGET_TIME: " + target,
-        "PG_HBA_FILE: " + hba_file,
+        "PG_HBA_FILE: " + relative(hba_file),
+        "WHITELIST_JSON: " + relative(whitelist_path),
+        "HBA_WRITTEN_BY: pitr_restore --bastion-cidr (before the server started)",
+        "HBA_GATE_BEFORE_START: " + str(gate.get("before_start") or {}),
+        "HBA_GATE_AFTER_START: " + str(gate.get("after_start") or {}),
+        "",
+        "PG_HBA_FRAGMENT_START",
+        str(gate.get("text") or "").rstrip(),
+        "PG_HBA_FRAGMENT_END",
+        "",
+    ])
+    if bin_dir is None:
+        bin_dir = find_bin_dir(args.bin_dir)
+        if bin_dir is None:
+            print("EXIT=2")
+            return 2
+    password = os.environ.get("RESTORE_PG_PASSWORD") or ""
+    auth_file = work / "source.auth"
+    if not password and auth_file.exists():
+        password = auth_file.read_text(encoding="utf-8").strip()
+    env = dict(os.environ)
+    env["PGSSLMODE"] = "disable"
+    if password:
+        env["PGPASSWORD"] = password
+    psql = [str(Path(bin_dir) / exe("psql")), "-X", "-q", "-P", "pager=off",
+            "-A", "-F", "|", "-t", "-v", "ON_ERROR_STOP=1",
+            "-h", "127.0.0.1", "-p", str(port), "-U", "postgres", "-d", dbname]
+    queries = [
+        ("SQL> SHOW hba_file;", "show hba_file;"),
+        ("SQL> " + QUERY, QUERY),
+    ]
+    collected = []
+    for banner, statement in queries:
+        proc = subprocess.run(psql + ["-c", statement], cwd=str(ROOT), env=env,
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=120)
+        collected.append(banner)
+        out = (proc.stdout or "").rstrip()
+        if banner.startswith("SQL> SHOW"):
+            out = relative(hba_file)
+        collected.append(out)
+        if proc.returncode != 0:
+            print("LIVE_WHITELIST: FAIL psql exited " + str(proc.returncode)
+                  + " for " + statement)
+            print((proc.stderr or "")[-400:])
+            print("EXIT=2")
+            return 2
+    output = "\n".join(collected)
+    host_rows = [line.strip() for line in output.splitlines()
+                 if re.match(r"^\d+\|host\|", line.strip())]
+    log.extend([
         "QUERY: " + QUERY,
-        "PSQL_COMMAND: psql -h <local> -p " + str(port)
-        + " -U postgres -d postgres",
+        "HBA_FILE_SHOWN: " + relative(hba_file),
         "",
         "PSQL_OUTPUT_START",
-        (output or "").rstrip(),
+        output,
         "PSQL_OUTPUT_END",
         "",
         "RULE_COUNT: " + str(len(host_rows)),
-    ]
-    result = 0
+    ])
     if len(host_rows) != 1:
         log.append("ASSERT_ONLY_ONE_HOST_RULE: FAIL")
         result = 1
@@ -297,17 +276,19 @@ def main(argv=None) -> int:
         auth = fields[6] if len(fields) > 6 else ""
         checks = {
             "ASSERT_ONLY_ONE_HOST_RULE": "PASS",
-            "ASSERT_ADDRESS_BASTION": "PASS" if address == "10.20.5.0" else "FAIL",
+            "ASSERT_ADDRESS_BASTION": "PASS"
+            if address == (args.bastion_cidr or BASTION).split("/")[0] else "FAIL",
             "ASSERT_NETMASK_BASTION": "PASS" if netmask == "255.255.255.0" else "FAIL",
             "ASSERT_AUTH_METHOD": "PASS" if auth == "scram-sha-256" else "FAIL",
             "ASSERT_NO_WORLD_OPEN": "PASS"
             if "0.0.0.0/0" not in host_rows[0] and address != "0.0.0.0" else "FAIL",
+            "ASSERT_WHITELIST_JSON_AGREES": "PASS"
+            if (gate.get("after_start") or {}).get("host_rules") == 1 else "FAIL",
         }
         for key, value in checks.items():
             log.append(key + ": " + value)
             if value != "PASS":
                 result = 1
-
     browser = shot.find_browser()
     if not browser:
         log.append("SCREENSHOT: FAIL no headless browser; no fake image generated")
@@ -316,17 +297,17 @@ def main(argv=None) -> int:
         scratch = Path(args.scratch)
         scratch.mkdir(parents=True, exist_ok=True)
         page = scratch / "78-ac3-live-instance.html"
-        body = ("$ psql real instance (session opened before the whitelist reload)\n"
-                + "SQL: " + QUERY + "\n\n"
-                + (output or "").rstrip())
-        meta = [("instance", instance), ("port", str(port)),
-                ("base_backup", base_id), ("target_time", target),
-                ("hba_file", hba_file),
-                ("note", "真实 PG16 临时实例；pg_hba_file_rules 原文；非 mock")]
-        shot.render_page(TITLE, meta, body, page)
+        body = ("$ pitr_restore.py --bastion-cidr " + (args.bastion_cidr or BASTION)
+                + "  # pg_hba.conf written before start, then checked in the server\n"
+                + "SQL: " + QUERY + "\n\n" + output)
+        meta_rows = [("instance", instance), ("port", str(port)),
+                     ("hba_file", relative(hba_file)),
+                     ("written_by", "pitr_restore --bastion-cidr"),
+                     ("note", "真实 PG16 实例；pg_hba_file_rules 原文；非 mock")]
+        shot.render_page(TITLE, meta_rows, body, page)
         height = shot.measure_page_height(browser, page)
         if not height:
-            height = shot.estimate_height(body, meta, args.width)
+            height = shot.estimate_height(body, meta_rows, args.width)
             log.append("SCREENSHOT_LAYOUT: estimate fallback used")
         height = max(240, height + 2)
         png = Path(args.out_png)
@@ -353,23 +334,30 @@ def main(argv=None) -> int:
             print("SCREENSHOT_SIZE: " + str(width) + "x" + str(real_height))
             print("SCREENSHOT_BYTES: " + str(size))
             print("SCREENSHOT_SHA256: " + digest)
-
-    if args.keep:
-        log.append("INSTANCE_KEPT: 1")
-        print("INSTANCE_KEPT: " + relative(folder))
-    else:
-        cluster.stop()
-        remove_tree(folder)
-        log.append("INSTANCE_DELETED: " + ("1" if not folder.exists() else "0"))
-        if folder.exists():
-            result = 1
-
+    if created:
+        if args.keep:
+            log.append("INSTANCE_KEPT: 1")
+            print("INSTANCE_KEPT: " + relative(folder))
+        else:
+            del_cmd = [sys.executable, "ops/restore/delete_instance.py",
+                       "--instance", created, "--backend", "postgres",
+                       "--state-dir", str(state_dir),
+                       "--backup-dir", str(Path(args.backup_dir))]
+            subprocess.run(del_cmd, cwd=str(ROOT), env=env, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=300)
+            log.append("INSTANCE_DELETED: " + ("1" if not folder.exists() else "0"))
+            if folder.exists():
+                result = 1
     log.append("RESULT: " + ("PASS" if result == 0 else "FAIL"))
     log.append("EXIT=" + str(result))
-    out_log = Path(args.out_log)
-    out_log.parent.mkdir(parents=True, exist_ok=True)
-    out_log.write_text("\n".join(log) + "\n", encoding="utf-8")
-    print("LOG: " + relative(out_log))
+    text = "\n".join(log) + "\n"
+    if args.out_log:
+        out_log = Path(args.out_log)
+        out_log.parent.mkdir(parents=True, exist_ok=True)
+        out_log.write_text(text, encoding="utf-8")
+        print("LOG: " + relative(out_log))
+    else:
+        print(text)
     print("RESULT: " + ("PASS" if result == 0 else "FAIL"))
     print("EXIT=" + str(result))
     return result

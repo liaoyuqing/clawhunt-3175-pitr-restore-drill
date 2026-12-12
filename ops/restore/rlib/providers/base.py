@@ -88,7 +88,7 @@ class Provider:
         """One line describing how the instance reaches the target instant."""
         return "replay change log up to " + iso_utc(target)
 
-    def _provision(self, name: str, target: datetime, manifest) -> dict:
+    def _provision(self, name: str, target: datetime, manifest, *, cidrs=None) -> dict:
         """Build the drill instance; returns provider specific stats.
 
         The default path is the logical replay shared by the bundled providers.
@@ -145,7 +145,7 @@ class Provider:
             summary["duration_seconds"] = round(time.time() - started, 3)
             return summary
 
-        stats = self._provision(name, target, manifest)
+        stats = self._provision(name, target, manifest, cidrs=normalized)
 
         meta = {
             "kind": "pitr",
@@ -220,6 +220,11 @@ class Provider:
     def _finalize(self, name: str, meta: dict, normalized) -> None:
         artifact = build_artifact(name, normalized, backend=self.backend,
                                   region=self.settings.region)
+        applied = meta.get("pg_hba")
+        if applied:
+            # the file that was actually written before start, plus the rows the
+            # running server reported from pg_hba_file_rules
+            artifact["pg_hba"] = applied
         folder = self._instance_dir(name)
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "whitelist.json").write_text(

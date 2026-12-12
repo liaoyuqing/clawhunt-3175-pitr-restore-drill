@@ -72,7 +72,7 @@ scripts/pg16_in_docker.sh      # 容器内真实 PG16 演练（Docker 一键复�
 scripts/mock_cloud_api.py      # AC3 云 API 接口桩（POST/GET/DELETE /instances）
 scripts/cloud_api_demo.py      # 创建→回读 SG→断言→删除，可拍 73 截图
 scripts/capture_whitelist.py    # headless 浏览器把真实白名单与真实校验输出拍成 PNG
-scripts/capture_live_whitelist.py # 从最近 base backup 起真实 PG16 实例，拍 78 号 pg_hba 取证
+scripts/capture_live_whitelist.py # 读 pitr_restore --bastion-cidr 写入的 pg_hba，起真实 PG16 实例拍 78 号取证
 scripts/check_dump_container.py # 解封 RSTOR4 信封，确认内层是 pg_dump -Fc 并跑 pg_restore --list
 scripts/check_key_file.py       # 验证口令文件仅属主可读、放宽权限后会被拒绝
 scripts/security_selfcheck.py   # 密钥/实例隔离、gitignore、0700/0600 与 cleanup 自检
@@ -126,6 +126,13 @@ provider 层把「云控制面」与「数据面」分开，同一套校验逻�
 `C:\pgsql16\bin` → `/usr/lib/postgresql/16/bin` 探测。找不到时转 `preflight_pg.py` 输出安装
 指引并非 0 退出，**不会静默退回逻辑回放**；只有 `--allow-logical` 或
 `RESTORE_DRILL_ALLOW_LOGICAL=1` 才跑并用日志标题标注“逻辑演示，非 AC1 证据”。
+
+白名单是恢复命令自身的一步：`pitr_restore.sh --bastion-cidr <CIDR>`（或 env
+`RESTORE_BASTION_CIDR`，未给则报错退出）在实例启动前写 `pg_hba.conf`——只允许
+`host all all <CIDR> scram-sha-256` 一条 `host` 规则、外加 `local` 管理规则和一条
+`hostnossl` 回环校验通道（drill 自己的 psql 用）；启动前自检不过就删掉刚复制的 data
+目录并退出 3，实例不会起来。`--whitelist-out` 输出实际片段与服务端回报的
+`pg_hba_file_rules`。
 
 ## 诚实声明（mock 面）
 
@@ -189,7 +196,7 @@ python scripts/check_dump_container.py --dump var/drill/pg-backups/bucket/test/p
 | 0 | 成功 / 校验 PASS |
 | 1 | 校验 FAIL（数据不一致）或操作失败 |
 | 2 | 用法或参数错误（含目标时间不可解析、超保留窗、未来时间） |
-| 3 | 同名临时实例已存在（幂等拒绝，绝不复用） |
+| 3 | 同名临时实例已存在（幂等拒绝，绝不复用），或启动前白名单自检不合格（data 目录已清理） |
 | 4 | 后端 / 连接问题 |
 | 5 | 白名单含堡垒机网段以外的地址 |
 
@@ -204,7 +211,7 @@ python scripts/pg_native_drill.py       # ③ 有 PG16 二进制的机器：自�
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志与截图
 # 可选：额外在可达的 PostgreSQL 上复跑（设置 RESTORE_PG_*），并在本机归档机上产真 -Fc：
 # RESTORE_FC_PG_PORT=55433 python scripts/run_evidence.py
-python -m pytest tests -ra              # 51 个用例，50 passed + 1 skipped（需 RESTORE_PG_* / PG16 归档）
+python -m pytest tests -ra              # 53 个用例，52 passed + 1 skipped（需 RESTORE_PG_* / PG16 归档）
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →

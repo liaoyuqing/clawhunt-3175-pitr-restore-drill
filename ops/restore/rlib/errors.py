@@ -5,7 +5,9 @@ Exit codes are part of the operator contract and are asserted by the tests:
   0  success / verification PASS
   1  verification FAIL or a failed operation
   2  usage / argument validation error
-  3  conflict: the temporary instance already exists (idempotency guard)
+  3  conflict: the temporary instance already exists (idempotency guard), or
+     the pre-start bastion whitelist gate refused to start the instance
+     (nothing was created / the broken instance was removed)
   4  backend / connection error
   5  whitelist policy violation
 """
@@ -46,6 +48,13 @@ class InstanceConflict(RestoreError):
 class BackendError(RestoreError):
     exit_code = 4
     code = "backend_error"
+
+
+class WhitelistGateError(RestoreError):
+    """The pre-start bastion gate refused the instance; nothing is left running."""
+
+    exit_code = 3
+    code = "whitelist_gate_refused"
 
 
 class WhitelistError(RestoreError):

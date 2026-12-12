@@ -39,6 +39,7 @@ sys.path.insert(0, str(ROOT / "ops" / "restore"))
 from rlib.pgcluster import locate_bin_dir  # noqa: E402
 
 EVID = ROOT / "docs" / "evidence"
+BASTION_CIDR = "10.20.5.0/24"
 PY = sys.executable
 ALLOW_LOGICAL_ENV = "RESTORE_DRILL_ALLOW_LOGICAL"
 
@@ -147,6 +148,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--port", type=int, default=None,
                         help="explicit source port; default: auto-select a free port "
                              "(initdb source, starts at 5434, not 5433)")
+    parser.add_argument("--bastion-cidr", default=BASTION_CIDR, metavar="CIDR",
+                        help="bastion subnet passed to pitr_restore --bastion-cidr;"
+                             " the auto-whitelist step writes pg_hba and gates it"
+                             " (default " + BASTION_CIDR + ")")
     parser.add_argument("--reuse-source", action="store_true",
                         help="explicitly reuse an existing <work>/source cluster instead "
                              "of running initdb; the default always creates a new source")
@@ -287,9 +292,14 @@ def main(argv=None) -> int:
 
     target = json.loads((work / "target.json").read_text(encoding="utf-8"))
     instance = "pgdrill-" + datetime.now(timezone.utc).strftime("%H%M%S")
+    bastion_cidr = args.bastion_cidr or BASTION_CIDR
+    # The bastion whitelist is a restore step, not a manual edit: pitr_restore
+    # writes pg_hba.conf before the instance starts and gates it (exit 3 on drift).
     runner.run("24-pg-pitr-restore.log", [
         "ops/restore/pitr_restore.py", "--env", "test", "--backend", "postgres",
         "--target-time", target["beijing"], "--new-instance-name", instance,
+        "--bastion-cidr", bastion_cidr,
+        "--whitelist-out", "docs/evidence/whitelist-postgres.json",
         "--json", "docs/evidence/pg-pitr-summary.json",
         "--state-dir", state_arg, "--backup-dir", backups_arg,
     ])
@@ -313,7 +323,17 @@ def main(argv=None) -> int:
 
     folder = state / "instances" / instance
     shutil.copyfile(folder / "whitelist.txt", EVID / "whitelist-postgres.txt")
-    shutil.copyfile(folder / "whitelist.json", EVID / "whitelist-postgres.json")
+
+    # step apply-whitelist: read back what the restore itself wrote, from inside
+    # the running server -- no hand edit and no reload anywhere in this path
+    runner.run("78-ac3-live-whitelist.log", [
+        "scripts/capture_live_whitelist.py", "--instance", instance,
+        "--state-dir", state_arg, "--work", work_arg,
+        "--backup-dir", backups_arg, "--archive-dir", archive_arg,
+        "--bin-dir", str(bin_dir),
+    ], title="# step apply-whitelist: pitr_restore --bastion-cidr "
+             + bastion_cidr + " wrote pg_hba.conf before start; the running server"
+             + " reports pg_hba_file_rules (no manual edit, no reload)")
 
     runner.run("26-pg-verify.log", [
         "ops/restore/verify_restore.py", "--snapshot", work_arg + "/snapshot.json",

@@ -2,41 +2,65 @@
   "operation": "pitr_restore",
   "env": "test",
   "backend": "postgres",
-  "instance": "pgdrill-022958",
+  "instance": "pgdrill-031317",
   "target_time": {
-    "requested": "2026-12-12T02:29:56Z",
-    "utc": "2026-12-12T02:29:56Z",
-    "beijing": "2026-12-12T10:29:56+08:00",
-    "input": "2026-12-12T10:29:56.268249+08:00"
+    "requested": "2026-12-12T03:13:15Z",
+    "utc": "2026-12-12T03:13:15Z",
+    "beijing": "2026-12-12T11:13:15+08:00",
+    "input": "2026-12-12T11:13:15.516746+08:00"
   },
-  "base_backup": "base-20261212T022950Z",
-  "base_time": "2026-12-12T02:29:54Z",
+  "base_backup": "base-20261212T031313Z",
+  "base_time": "2026-12-12T03:13:14Z",
   "dry_run": false,
-  "dsn_masked": "postgresql://postgres:***@<pg-host>:5434/restore_drill_test_pgdrill_022958",
+  "dsn_masked": "postgresql://postgres:***@<pg-host>:5434/restore_drill_test_pgdrill_031317",
   "whitelist": {
     "allowed_cidrs": [
       "10.20.5.0/24"
     ],
     "policy": "bastion-only",
-    "security_group": "sg-pgdrill-022958"
+    "security_group": "sg-pgdrill-031317"
   },
   "status": "created",
-  "whitelist_file": "var\\drill\\native\\state\\instances\\pgdrill-022958\\whitelist.json",
-  "duration_seconds": 5.909,
+  "whitelist_file": "var\\drill\\native\\state\\instances\\pgdrill-031317\\whitelist.json",
+  "duration_seconds": 3.523,
   "recovery": {
     "mode": "native_wal",
     "mechanism": "base backup + archived WAL replay to recovery_target_time",
-    "base_id": "base-20261212T022950Z",
-    "target_time": "2026-12-12T02:29:56Z",
-    "copy_seconds": 1.969,
-    "start_seconds": 2.109,
-    "promote_wait_seconds": 0.172,
-    "replay_seconds": 2.281,
-    "total_seconds": 4.25,
+    "base_id": "base-20261212T031313Z",
+    "target_time": "2026-12-12T03:13:15Z",
+    "copy_seconds": 0.891,
+    "start_seconds": 1.063,
+    "promote_wait_seconds": 0.078,
+    "replay_seconds": 1.141,
+    "total_seconds": 2.032,
     "in_recovery_after_start": false,
-    "recovered_at": "2026-12-12T02:30:04Z",
+    "recovered_at": "2026-12-12T03:13:21Z",
     "server_version": "pg_ctl (PostgreSQL) 16.4",
     "recovery_log": "recovery.log",
-    "recovery_lines": 8
+    "recovery_lines": 8,
+    "whitelist_gate": {
+      "before_start": {
+        "where": "before-start",
+        "host_rules": 1,
+        "bastion": "10.20.5.0/24",
+        "host_address": "10.20.5.0/24",
+        "host_method": "scram-sha-256",
+        "local_rules": 1,
+        "loopback_rules": 1,
+        "world_open": 0,
+        "verified": true
+      },
+      "after_start": {
+        "where": "after-start",
+        "host_rules": 1,
+        "bastion": "10.20.5.0/24",
+        "host_address": "10.20.5.0",
+        "host_method": "scram-sha-256",
+        "local_rules": 0,
+        "loopback_rules": 1,
+        "world_open": 0,
+        "verified": true
+      }
+    }
   }
 }

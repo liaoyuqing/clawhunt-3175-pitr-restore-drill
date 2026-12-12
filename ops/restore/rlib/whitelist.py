@@ -124,6 +124,16 @@ def render_text(artifact: dict) -> str:
         json.dumps(artifact["security_group"], indent=2, ensure_ascii=False),
         "",
     ]
+    applied = artifact.get("pg_hba")
+    if applied:
+        lines.extend([
+            "pg_hba.conf written before start:",
+            str(applied.get("text", "")).rstrip("\n"),
+            "",
+            "pg_hba_file_rules reported by the running server:",
+            json.dumps(applied.get("server_rules") or [], indent=2, ensure_ascii=False),
+            "",
+        ])
     return "\n".join(lines)
 
 

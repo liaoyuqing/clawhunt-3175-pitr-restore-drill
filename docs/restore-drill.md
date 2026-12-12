@@ -35,14 +35,16 @@
 ## 3. 分步操作
 
 下文命令均在仓库根目录执行，`<TARGET>` 为北京时间 ISO 8601（例：`2026-12-11T13:33:17+08:00`），
-`<DRILL>` 为临时实例名（例：`drill-20261211`，小写字母/数字/短横线）。
+`<DRILL>` 为临时实例名（例：`drill-20261211`，小写字母/数字/短横线），
+`<BASTION_CIDR>` 为堡垒机网段（必填，默认 `10.20.5.0/24`；未给 `--bastion-cidr` 且未设
+`RESTORE_BASTION_CIDR` 时命令直接报错退出，没有隐式默认）。
 
 | # | 步骤 | 命令 | 预计耗时 | 本次实测 |
 | --- | --- | --- | --- | --- |
 | 1 | 拍源实例快照（演练前基准） | `python ops/restore/snapshot_source.py --instance source --out var/drill/snapshot.json` | < 1 秒 | 0.169 秒 |
-| 2 | 试运行，只看计划不动数据 | `bash ops/restore/pitr_restore.sh --env test --target-time <TARGET> --new-instance-name <DRILL> --dry-run --json docs/evidence/dry-run.json` | < 1 秒 | 0.144 秒 |
-| 3 | **正式恢复**到新临时实例 | `bash ops/restore/pitr_restore.sh --env test --target-time <TARGET> --new-instance-name <DRILL> --json docs/evidence/pitr-summary.json` | 1–3 分钟（随数据量） | 1.49 秒（SQLite 样例） |
-| 4 | 断言白名单只有堡垒机网段 | `python ops/restore/whitelist_check.py --file var/restore/instances/<DRILL>/whitelist.json` | < 1 秒 | 0.108 秒 |
+| 2 | 试运行，只看计划不动数据 | `bash ops/restore/pitr_restore.sh --env test --bastion-cidr <BASTION_CIDR> --target-time <TARGET> --new-instance-name <DRILL> --dry-run --json docs/evidence/dry-run.json` | < 1 秒 | 0.144 秒 |
+| 3 | **正式恢复**到新临时实例（启动前自动写 `pg_hba.conf` 并自检） | `bash ops/restore/pitr_restore.sh --env test --bastion-cidr <BASTION_CIDR> --target-time <TARGET> --new-instance-name <DRILL> --whitelist-out docs/evidence/whitelist.json --json docs/evidence/pitr-summary.json` | 1–3 分钟（随数据量） | 1.49 秒（SQLite 样例） |
+| 4 | 复核白名单仍只有堡垒机网段（实例启动后由服务端报告） | `python ops/restore/whitelist_check.py --file var/restore/instances/<DRILL>/whitelist.json` | < 1 秒 | 0.108 秒 |
 | 5 | 一致性校验（PASS 判据） | `python ops/restore/verify_restore.py --snapshot var/drill/snapshot.json --instance <DRILL> --out-json docs/evidence/verify-pass.json --out-md docs/evidence/verify-pass.md` | 1–5 分钟 | 0.326 秒 |
 | 6 | 负向演示：删 1 行 | `python ops/restore/drill_break.py --instance <DRILL> --table audit_events --mode delete-row` | < 1 秒 | 0.127 秒 |
 | 7 | 校验必须 FAIL 并指出表名 | `python ops/restore/verify_restore.py --snapshot var/drill/snapshot.json --instance <DRILL> --out-json docs/evidence/verify-fail.json` | 1–5 分钟 | 0.127 秒 |
@@ -51,7 +53,16 @@
 | 10 | 填写演练记录（第 7 节模板） | — | 5 分钟 | — |
 
 步骤 3 的 JSON 摘要含 `instance`、`target_time.utc/beijing`、`duration_seconds`、
-`whitelist.allowed_cidrs`、`dsn_masked`（口令/主机已脱敏），直接抄进演练记录。
+`whitelist.allowed_cidrs`、`whitelist.pg_hba`（写入的 `pg_hba.conf` 原文 + 服务端回报的
+`pg_hba_file_rules`）、`dsn_masked`（口令/主机已脱敏），直接抄进演练记录。
+
+白名单是**恢复命令自身的一步**，不是演练后人工改文件：`pitr_restore.py --bastion-cidr`
+在实例启动**之前**把 `pg_hba.conf` 写成「`local` 管理规则 + `hostnossl` 回环校验通道 +
+`host all all <BASTION_CIDR> scram-sha-256`」，先做启动前自检（`host` 规则必须恰好 1 条、
+地址等于堡垒机网段、无 `0.0.0.0/0`），不合规就**删除刚复制的 data 目录并退出 3**，实例
+根本不会起来；启动后再次查询 `pg_hba_file_rules` 复核，把两份结果都写进 `whitelist.json`。
+`hostnossl` 回环规则只给本机 `psql` 校验用，类型不是 `host`，所以 `host` 规则计数恒为 1；
+Windows 上 `local` 规则不承载 TCP 连接，这条通道是必须的。
 
 ### 3.1 恢复机制（照实写，不是 WAL）
 
@@ -157,9 +168,9 @@ python scripts/pg_native_drill.py
 
 | 现象 | 处理 |
 | --- | --- |
-| `EXIT=3` 同名实例已存在 | 说明上次演练没清理；先删再重跑，脚本拒绝复用同名实例 |
+| `EXIT=3` 同名实例已存在，或启动前白名单自检不合格 | 同名则先删再重跑；白名单则检查 `--bastion-cidr`（越界/公网/非私网会被拒绝启动，data 目录已清理） |
 | `EXIT=2` 目标时间不可解析 / 超保留窗 / 在未来 | 改时间点重试，不要改保留窗绕过 |
-| `EXIT=5` 白名单越界 | 检查 `RESTORE_BASTION_CIDRS`，严禁放通 `0.0.0.0/0` |
+| `EXIT=5` 白名单策略违规（实例运行后校验） | 检查 `RESTORE_BASTION_CIDRS`，严禁放通 `0.0.0.0/0` |
 | `EXIT=1` 且 `FAILED_TABLES` 非空 | 按表名查变更日志回放窗口，确认是否越过目标时间点；修复后**换新实例名**重跑 |
 | `EXIT=4` 后端/连接失败 | 检查 `RESTORE_PG_*` 与实例是否存在，不要复用半成品实例 |
 
@@ -266,16 +277,23 @@ python scripts/cloud_api_demo.py --screenshot docs/evidence/screenshots/73-ac3-c
 
 ### 10.2 真实 PG16 实例的 pg_hba 取证（AC3 主证据）
 
-有 PG16 二进制、且最近一次原生演练已留下 base backup 时，直接跑：
+白名单不是演练后人工改文件：原生演练第 24 步 `pitr_restore.py --bastion-cidr` 在实例启动前
+写入 `pg_hba.conf` 并自检，第 78 步 `apply-whitelist` 再读回服务端 `pg_hba_file_rules` 实拍。
 
 ```bash
-python scripts/capture_live_whitelist.py
-# 默认读 docs/evidence/pg-pitr-summary.json 的 base_backup/target_time，
-# 起真实临时实例 → 临时回环管理规则打开 psql → 写仅 10.20.5.0/24 的 pg_hba.conf
-# → reload → 同一会话查询 pg_hba_file_rules → 断言 1 条 host 规则且无 0.0.0.0/0
-# 输出 docs/evidence/78-ac3-live-whitelist.log 与
-# docs/evidence/screenshots/78-ac3-live-instance.png，然后删除实例。
+python scripts/pg_native_drill.py     # 全链自动带 --bastion-cidr 10.20.5.0/24，含第 78 步
+# 或复用已有实例单独取证：
+python scripts/capture_live_whitelist.py --instance <DRILL> \
+  --state-dir var/drill/native/state --backup-dir var/drill/native/backups
+# 省略 --instance 时脚本自己跑 pitr_restore.py --bastion-cidr 建一个再取证
 ```
+
+脚本读 `<state>/instances/<DRILL>/whitelist.json` 的 `pg_hba`（写入原文 + 启动前/启动后自检），
+再用 `psql` 执行 `show hba_file;` 与 `pg_hba_file_rules` 查询（只查 `host`/`hostnossl`），
+断言 6 项：`ASSERT_ONLY_ONE_HOST_RULE`、`ASSERT_ADDRESS_BASTION`、`ASSERT_NETMASK_BASTION`、
+`ASSERT_AUTH_METHOD`、`ASSERT_NO_WORLD_OPEN`、`ASSERT_WHITELIST_JSON_AGREES`；输出
+`78-ac3-live-whitelist.log`（实例名/端口/查询原文/psql 输出/`RULE_COUNT 1`）与
+`screenshots/78-ac3-live-instance.png`（页头写明“pitr_restore --bastion-cidr 自动写入”）。
 
 没有 PG16 时脚本打印 `LIVE_WHITELIST_PREFLIGHT: FAIL` 与安装/`RESTORE_PG_BIN_DIR` 指引，
 退出码 2，**不生成截图**；它不会用 mock 图代替真实实例。本环境没有云账号凭证，

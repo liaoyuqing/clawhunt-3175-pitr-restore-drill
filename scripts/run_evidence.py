@@ -30,6 +30,7 @@ from rlib import fsutil, keys  # noqa: E402
 
 EVID = ROOT / "docs" / "evidence"
 WORK = ROOT / "var" / "drill"
+BASTION_CIDR = "10.20.5.0/24"
 SECRETS = {"dir": None, "dump_key": None, "kek": None, "own_kek": False}
 PY = sys.executable
 
@@ -129,6 +130,7 @@ def drill_sqlite(runner):
     runner.run("02-pitr-dry-run.log", [
         "ops/restore/pitr_restore.py", "--env", "test",
         "--target-time", beijing(target), "--new-instance-name", instance,
+        "--bastion-cidr", BASTION_CIDR,
         "--dry-run", "--json", "docs/evidence/dry-run.json",
         "--state-dir", state, "--backup-dir", backups,
     ])
@@ -137,6 +139,8 @@ def drill_sqlite(runner):
     runner.run("03-pitr-restore.log", [
         "ops/restore/pitr_restore.py", "--env", "test",
         "--target-time", beijing(target), "--new-instance-name", instance,
+        "--bastion-cidr", BASTION_CIDR,
+        "--whitelist-out", "docs/evidence/whitelist.json",
         "--json", "docs/evidence/pitr-summary.json",
         "--state-dir", state, "--backup-dir", backups,
     ])
@@ -232,6 +236,8 @@ def drill_postgres(runner):
     runner.run("22-pg-pitr-restore.log", [
         "ops/restore/pitr_restore.py", "--env", "test", "--backend", "postgres",
         "--target-time", beijing(now), "--new-instance-name", instance,
+        "--bastion-cidr", BASTION_CIDR,
+        "--whitelist-out", "docs/evidence/whitelist-postgres.json",
         "--json", "docs/evidence/pg-pitr-summary.json",
         "--state-dir", state, "--backup-dir", backups,
     ])

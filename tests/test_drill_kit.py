@@ -32,16 +32,23 @@ import make_demo_data  # noqa: E402
 import pitr_restore  # noqa: E402
 import snapshot_source  # noqa: E402
 import verify_restore  # noqa: E402
-from rlib import cli, crypto, dumpfmt, keys  # noqa: E402
+from rlib import cli, crypto, dumpfmt, hba, keys  # noqa: E402
 from rlib.config import load_settings  # noqa: E402
 from rlib.crypto import decrypt_bytes, encrypt_bytes  # noqa: E402
-from rlib.errors import BackendError, InstanceConflict, UsageError, WhitelistError  # noqa: E402
+from rlib.errors import (BackendError, InstanceConflict, UsageError,  # noqa: E402
+                         WhitelistError, WhitelistGateError)
 from rlib.providers import get_provider  # noqa: E402
 from rlib.timeutil import TimeParseError, iso_utc, parse_target_time, utc_now  # noqa: E402
 from rlib.whitelist import assert_bastion_only  # noqa: E402
 
 DUMP_PASS = "unit-test-passphrase"
 BASTION = "10.20.5.0/24"
+
+
+@pytest.fixture(autouse=True)
+def _default_bastion_cidr(monkeypatch):
+    """pitr_restore requires --bastion-cidr (or RESTORE_BASTION_CIDR)."""
+    monkeypatch.setenv("RESTORE_BASTION_CIDR", BASTION)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -270,16 +277,63 @@ def test_whitelist_contains_only_the_bastion_subnet(drill):
     assert assert_bastion_only(["10.20.5.7/32"], [BASTION]) == ["10.20.5.7/32"]
 
 
-def test_pitr_rejects_a_non_bastion_whitelist(drill):
-    with pytest.raises(WhitelistError):
+def test_pitr_rejects_a_world_open_bastion_cidr(drill):
+    """--bastion-cidr 0.0.0.0/0 is the pre-start gate: exit 3 and nothing created."""
+    with pytest.raises(WhitelistGateError) as caught:
         pitr_restore.main([
             "--env", "test", "--target-time", drill["now"],
             "--new-instance-name", "drill-open",
-            "--whitelist-cidr", "0.0.0.0/0",
+            "--bastion-cidr", "0.0.0.0/0",
             "--state-dir", str(drill["state"]),
             "--backup-dir", str(drill["backups"]),
         ])
+    assert caught.value.exit_code == 3
+    assert "world route" in caught.value.message
     assert not (drill["state"] / "instances" / "drill-open").exists()
+    proc = subprocess.run(
+        [sys.executable, str(RESTORE / "pitr_restore.py"),
+         "--env", "test", "--target-time", drill["now"],
+         "--new-instance-name", "drill-open",
+         "--bastion-cidr", "0.0.0.0/0",
+         "--state-dir", str(drill["state"]),
+         "--backup-dir", str(drill["backups"])],
+        capture_output=True, text=True, cwd=str(ROOT),
+    )
+    assert proc.returncode == 3
+    assert "whitelist_gate_refused" in proc.stderr
+    assert not (drill["state"] / "instances" / "drill-open").exists()
+
+
+def test_pitr_requires_a_bastion_cidr(drill, monkeypatch):
+    monkeypatch.delenv("RESTORE_BASTION_CIDR", raising=False)
+    with pytest.raises(UsageError) as caught:
+        pitr_restore.main([
+            "--env", "test", "--target-time", drill["now"],
+            "--new-instance-name", "drill-nobastion",
+            "--state-dir", str(drill["state"]),
+            "--backup-dir", str(drill["backups"]),
+        ])
+    assert caught.value.exit_code == 2
+    assert "--bastion-cidr is required" in caught.value.message
+    assert not (drill["state"] / "instances" / "drill-nobastion").exists()
+
+
+def test_generated_pg_hba_has_exactly_one_bastion_host_rule():
+    text = hba.render([BASTION])
+    host_lines = [line for line in text.splitlines()
+                  if line.split() and line.split()[0] == "host"]
+    assert len(host_lines) == 1
+    assert BASTION in host_lines[0]
+    assert "scram-sha-256" in host_lines[0]
+    facts = hba.verify_text(text, [BASTION])
+    assert facts["host_rules"] == 1
+    assert facts["bastion"] == BASTION
+    assert facts["local_rules"] >= 1
+    assert facts["world_open"] == 0
+    with pytest.raises(WhitelistGateError):
+        hba.verify_text("host all all 0.0.0.0/0 scram-sha-256\n", [BASTION])
+    with pytest.raises(WhitelistGateError):
+        hba.verify_text(text.replace(BASTION, "10.20.6.0/24"), [BASTION])
 
 
 # -- 5. verification: PASS and each failure class -------------------------
@@ -1068,6 +1122,7 @@ def test_native_drill_help_documents_default_dirs_and_fallbacks():
     assert "{sqlite,postgres,cloud}" in proc.stdout
     assert "--reuse-source" in proc.stdout
     assert "not 5433" in proc.stdout
+    assert "auto-whitelist" in proc.stdout
 
 
 def test_native_source_help_documents_fresh_initdb_and_auto_port():
@@ -1090,8 +1145,9 @@ def test_capture_live_whitelist_help_documents_real_pg16_and_outputs():
     assert proc.returncode == 0, proc.stdout + proc.stderr
     help_text = " ".join(proc.stdout.split()).replace("- ", "-")
     assert "never a mock image" in help_text
-    assert "78-ac3-live-whitelist.log" in help_text
     assert "78-ac3-live-instance.png" in help_text
+    assert "--instance" in help_text
+    assert "--bastion-cidr" in help_text
     assert "--keep" in help_text
 
 

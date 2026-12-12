@@ -26,13 +26,35 @@ from pathlib import Path
 from ..adapters import PgAdapter, quote_ident
 from ..config import Settings
 from ..errors import BackendError, UsageError
-from .. import keys
+from .. import hba, keys
 from ..fsutil import remove_tree
 from ..pgcluster import PgCluster, free_port, restore_command
 from ..timeutil import iso_utc
 from .base import Provider
 
 PG_HOST_LOCAL = "127.0.0.1"
+HBA_COLUMNS = ("rule_number", "type", "database", "user_name", "address",
+               "netmask", "auth_method")
+
+
+def query_hba_rules(conn_kwargs) -> list[dict]:
+    """Read pg_hba_file_rules from the freshly started drill cluster.
+
+    Only the running server knows what it really loaded, which is why the
+    static gate on the generated file is confirmed here as well.
+    """
+    try:
+        import psycopg
+    except ImportError as exc:  # pragma: no cover - dependency guard
+        raise BackendError("psycopg 3 is required for the postgres backend") from exc
+    try:
+        with psycopg.connect(**conn_kwargs) as conn:
+            with conn.cursor() as cur:
+                cur.execute(hba.rules_query())
+                return [dict(zip(HBA_COLUMNS, row)) for row in cur.fetchall()]
+    except psycopg.Error as exc:
+        raise BackendError("could not read pg_hba_file_rules from the restored"
+                           " instance: " + str(exc)) from exc
 
 
 class LocalPgProvider(Provider):
@@ -217,17 +239,22 @@ class LocalPgProvider(Provider):
         remove_tree(self._instance_dir(name))
 
     # -- native physical PITR --------------------------------------------
-    def _provision(self, name: str, target, manifest) -> dict:
+    def _provision(self, name: str, target, manifest, *, cidrs=None) -> dict:
         """Copy the base backup and replay archived WAL to ``target``.
 
         ``base.Provider.create`` calls this instead of the generic replay, so
         the drill target is a real second PostgreSQL cluster: new data
         directory, new port, recovery_target_time, promote.
+
+        The bastion-only pg_hba.conf is written **before the server starts**
+        and the generated text is gated first; after startup the running server
+        is asked for pg_hba_file_rules and gated again. A refusal leaves no
+        instance behind (exit 3).
         """
         if manifest.kind != "pg_basebackup":
             # No archive configured: this is the logical postgres backend, not
             # a WAL recovery. The shared replay path rebuilds the instance.
-            return super()._provision(name, target, manifest)
+            return super()._provision(name, target, manifest, cidrs=cidrs)
         if not manifest.data_dir:
             raise BackendError("base backup manifest has no data_dir")
         archive = self._archive_dir()
@@ -246,6 +273,12 @@ class LocalPgProvider(Provider):
         copy_seconds = round(time.monotonic() - started, 3)
         if (data / "standby.signal").exists():
             (data / "standby.signal").unlink()
+        # bastion-only whitelist, generated and gated before the server starts
+        bastion = hba.assert_bastion_gate(cidrs or self.settings.bastion_cidrs)
+        hba_text = hba.render(bastion)
+        before_start = hba.verify_text(hba_text, bastion)
+        hba_path = data / "pg_hba.conf"
+        keys.write_private_file(hba_path, hba_text, owner_write=True)
         self._write_recovery_config(data, port, target, archive)
         log = folder / "recovery.log"
         cluster = PgCluster(data, port=port, log_path=log,
@@ -260,6 +293,17 @@ class LocalPgProvider(Provider):
         if in_recovery not in ("f", "false"):
             raise BackendError("recovery did not promote (pg_is_in_recovery="
                                + str(in_recovery) + "); see recovery.log")
+        dbname = manifest.source_db or self.source_db_name("source")
+        try:
+            server_rows = query_hba_rules(
+                self.conn_kwargs(dbname, port=port, host=PG_HOST_LOCAL))
+            after_start = hba.verify_server_rules(server_rows, bastion)
+        except Exception:
+            # the whitelist gate is a precondition for handing the instance
+            # out: nothing stays running, nothing stays on disk
+            cluster.stop()
+            remove_tree(folder)
+            raise
         timings = {
             "mode": "native_wal",
             "mechanism": "base backup + archived WAL replay to recovery_target_time",
@@ -275,11 +319,20 @@ class LocalPgProvider(Provider):
             "server_version": cluster.version,
             "recovery_log": "recovery.log",
             "recovery_lines": len(cluster.recovery_lines()),
+            "whitelist_gate": {"before_start": before_start, "after_start": after_start},
         }
         self._ports[name] = port
         self._pending_meta[name] = {"mode": "physical", "port": port,
-                                    "dbname": manifest.source_db or self.source_db_name("source"),
-                                    "data_dir": "data"}
+                                    "dbname": dbname,
+                                    "data_dir": "data",
+                                    "pg_hba": {
+                                        "path": "data/pg_hba.conf",
+                                        "bastion_cidrs": bastion,
+                                        "text": hba_text,
+                                        "server_rules": server_rows,
+                                        "before_start": before_start,
+                                        "after_start": after_start,
+                                    }}
         return {"recovery": timings}
 
     def _next_port(self) -> int:

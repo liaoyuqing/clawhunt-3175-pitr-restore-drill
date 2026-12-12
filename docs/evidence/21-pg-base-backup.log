@@ -1,12 +1,12 @@
 $ python ops/restore/base_backup.py --env test --backup-dir var/drill/native/backups --json docs/evidence/pg-base-backup.json
 
-BASE_BACKUP: base-20261212T022950Z
-BASE_BACKUP_SECONDS: 3.234
+BASE_BACKUP: base-20261212T031313Z
+BASE_BACKUP_SECONDS: 1.328
 BASE_BACKUP_BYTES: 49857955
 BASE_BACKUP_FILES: 1302
 BASE_BACKUP_SERVER: postgres (PostgreSQL) 16.4
 BASE_BACKUP_METHOD: physical pg_basebackup -X stream
-BASE_BACKUP_DATA: var\drill\native\backups\base-20261212T022950Z\data
+BASE_BACKUP_DATA: var\drill\native\backups\base-20261212T031313Z\data
 
-ELAPSED_SECONDS=4.599
+ELAPSED_SECONDS=1.885
 EXIT=0
