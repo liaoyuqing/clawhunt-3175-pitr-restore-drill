@@ -215,7 +215,7 @@ python ops/restore/pg_native_drill.py   # ③ 有 PG16 二进制的机器：自�
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志与截图
 # 可选：额外在可达的 PostgreSQL 上复跑（设置 RESTORE_PG_*），并在本机归档机上产真 -Fc：
 # RESTORE_FC_PG_PORT=55433 python scripts/run_evidence.py
-python -m pytest tests -ra              # 54 个用例，53 passed + 1 skipped（带 RESTORE_PG_*）
+python -m pytest tests -ra              # 55 个用例，54 passed + 1 skipped（带 RESTORE_PG_*）
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →

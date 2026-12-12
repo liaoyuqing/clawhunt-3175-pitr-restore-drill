@@ -50,6 +50,7 @@ class CloudStubProvider(Provider):
                 "db_instance_identifier": name,
                 "region": self.settings.region,
                 "deletion_protection": False,
+                "api_endpoint": self.settings.cloud_endpoint or "<cloud-endpoint>",
             },
             "response": {
                 "db_instance_identifier": name,

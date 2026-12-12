@@ -31,6 +31,9 @@ def add_settings_args(parser, *, backend_choices, env_choices) -> None:
                         help="where temporary instances live (default var/restore)")
     parser.add_argument("--backup-dir", default=None,
                         help="base backup root (default backups)")
+    parser.add_argument("--cloud-endpoint", default=None, metavar="URL",
+                        help="cloud control-plane base URL for the cloud backend"
+                             " (default RESTORE_CLOUD_ENDPOINT; unused by sqlite/postgres)")
 
 
 def settings_from(args) -> Settings:
@@ -39,6 +42,7 @@ def settings_from(args) -> Settings:
         env=getattr(args, "env", None),
         state_dir=getattr(args, "state_dir", None),
         backup_dir=getattr(args, "backup_dir", None),
+        cloud_endpoint=getattr(args, "cloud_endpoint", None),
     )
 
 

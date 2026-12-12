@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 适用系统 | 会员空间平台（orgs / sites / members / resources / deals / knowledge_docs / audit_events / ai_tools） |
-| 频率 | **每季度 1 次**，建议在季末最后一个周三的变更窗口内执行 |
+| 频率 | **每季度 1 次**，建议在季末最后一个周三的变更窗口内执行；记录格式见 `docs/drill-record-template.md` |
 | 时长目标 | 单次 ≤ 30 分钟；恢复本身计入 RTO |
 | RTO 要求 | 从发起恢复到校验通过 **≤ 2 小时** |
 | RPO 参考 | 平台连续归档，目标时间点精确到秒 |
@@ -50,7 +50,7 @@
 | 7 | 校验必须 FAIL 并指出表名 | `python ops/restore/verify_restore.py --snapshot var/drill/snapshot.json --instance <DRILL> --out-json docs/evidence/verify-fail.json` | 1–5 分钟 | 0.127 秒 |
 | 8 | 逻辑恢复抽检（可选） | `bash ops/restore/logical_restore.sh --env test --date <YYYY-MM-DD> --new-instance-name <DRILL>-logical --key-file "$USERPROFILE/drill-secrets/dump.key"` | 1–5 分钟 | 0.143 秒 |
 | 9 | 删除临时实例 | `bash ops/restore/delete_instance.sh --instance <DRILL>` | < 1 秒 | 0.097 秒 |
-| 10 | 填写演练记录（第 7 节模板） | — | 5 分钟 | — |
+| 10 | 按 `docs/drill-record-template.md` 填写演练记录 | — | 5 分钟 | — |
 
 步骤 3 的 JSON 摘要含 `instance`、`target_time.utc/beijing`、`duration_seconds`、
 `whitelist.allowed_cidrs`、`whitelist.pg_hba`（写入的 `pg_hba.conf` 原文 + 服务端回报的
@@ -206,26 +206,11 @@ cloud 后端只会删除控制面包裹，不会触碰原实例。
 
 ## 8. 演练记录模板
 
-复制下表填完后归档到 `docs/evidence/drill-record.md`（不要新建文件名）：
+每季度演练、季度复盘与审计统一使用 **`docs/drill-record-template.md`**（空白模板 + 填写说明 + 一页示例）。复制模板填完后归档到 `docs/evidence/drill-record.md`，不要另建文件名。
 
-```markdown
-| 项目 | 值 |
-| --- | --- |
-| 日期 | YYYY-MM-DD（北京时间） |
-| 执行人 / 复核人 | 姓名 / 姓名 |
-| 环境 | test / staging / prod |
-| 后端 | sqlite / postgres |
-| 目标时间点 | YYYY-MM-DDTHH:MM:SS+08:00 |
-| 临时实例名 | drill-YYYYMMDD-HHMMSS |
-| 基础备份 ID | 例如 20261209T050000Z |
-| 回放变更数 | 来自 JSON 摘要 replay.total |
-| 开始 / 结束 | UTC 时间 |
-| 实际耗时 | 秒（脚本内计时 / 含进程启动） |
-| 校验结果 | PASS / FAIL（FAIL 列出表名） |
-| 白名单 | 仅 <堡垒机网段>，附 whitelist.txt |
-| 删除确认 | 已删除 / 未删除 |
-| 发现的问题 | 逐条，附日志路径 |
-```
+模板必填字段：演练日期、环境、执行人、目标时间点、源实例名 / 新实例名、基础备份 ID、恢复耗时分解、校验结果（PASS/FAIL）、不一致表名、发现的问题、后续动作、审批人、签字。
+
+恢复耗时分解必须来自 `pg-pitr-summary.json` 的 `recovery.*`：`copy_seconds` + `start_seconds` + `promote_wait_seconds` = `total_seconds`；`duration_seconds` 与 24 号外层 `ELAPSED_SECONDS` 是两个更大的口径，不可混加（见 §4.1）。
 
 ## 9. 留档
 

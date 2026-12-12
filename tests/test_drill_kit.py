@@ -1133,6 +1133,24 @@ def test_cloud_stub_needs_the_simulated_flag(tmp_path):
     assert "STUB_GUARD require_allow_simulated=1 without_flag_exit=4" in buffer.getvalue()
 
 
+def test_cloud_endpoint_is_accepted_and_recorded(tmp_path):
+    """--cloud-endpoint (or RESTORE_CLOUD_ENDPOINT) reaches the stub's API record."""
+    settings = load_settings(
+        backend="cloud",
+        state_dir=tmp_path / "state",
+        backup_dir=tmp_path / "backups",
+        environ={"RESTORE_CLOUD_ENDPOINT": "https://api.example.invalid"},
+    )
+    assert settings.cloud_endpoint == "https://api.example.invalid"
+    provider = get_provider(settings, "cloud")
+    provider._create_backend("stub-2")
+    record = json.loads((tmp_path / "state" / "cloud" / "stub-2.json").read_text("utf-8"))
+    assert record["request"]["api_endpoint"] == "https://api.example.invalid"
+    assert provider.delete_command("stub-2") == (
+        "cloud-cli rds delete-db-instance --db-instance-identifier stub-2"
+        " --skip-final-snapshot")
+
+
 def test_native_drill_help_documents_default_dirs_and_fallbacks():
     """--help must expose the work/archive defaults and the explicit logical flag."""
     proc = subprocess.run([sys.executable, "ops/restore/pg_native_drill.py", "--help"],

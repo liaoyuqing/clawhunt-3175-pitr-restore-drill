@@ -31,6 +31,7 @@ class Settings:
     retention_days: int = 7
     head_rows: int = 1000
     region: str = "cn-north-test-1"
+    cloud_endpoint: str = ""
     pg: dict = field(default_factory=dict)
 
     def instance_dir(self, name: str) -> Path:
@@ -54,6 +55,7 @@ def _cidrs(value: str | None, default: list[str]) -> list[str]:
 def load_settings(*, backend: str | None = None, env: str | None = None,
                   state_dir: str | Path | None = None,
                   backup_dir: str | Path | None = None,
+                  cloud_endpoint: str | None = None,
                   environ: dict | None = None) -> Settings:
     """Build settings from the process environment plus explicit overrides."""
     env_vars = environ if environ is not None else os.environ
@@ -66,6 +68,9 @@ def load_settings(*, backend: str | None = None, env: str | None = None,
         retention_days=_int(env_vars.get("RESTORE_RETENTION_DAYS"), 7),
         head_rows=_int(env_vars.get("RESTORE_HEAD_ROWS"), 1000),
         region=env_vars.get("RESTORE_REGION") or "cn-north-test-1",
+        cloud_endpoint=(cloud_endpoint
+                        if cloud_endpoint is not None
+                        else env_vars.get("RESTORE_CLOUD_ENDPOINT") or ""),
         pg={
             "host": env_vars.get("RESTORE_PG_HOST", ""),
             "port": _int(env_vars.get("RESTORE_PG_PORT"), 5432),
