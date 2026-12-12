@@ -1,0 +1,16 @@
+$ python scripts/check_config_security.py --focus perms
+
+# generated config permissions (owner-only 0600 / owner-only DACL)
+WORK_DIR: var/drill/config-security
+CONFIG_FILE: postgresql.auto.conf OWNER_ONLY: 1 POSIX_MODE: n/a
+CONFIG_FILE: recovery.signal OWNER_ONLY: 1 POSIX_MODE: n/a
+CONFIG_FILE: instance.pgpass OWNER_ONLY: 1 POSIX_MODE: n/a
+CONFIG_FILE: pg_hba.conf OWNER_ONLY: 1 POSIX_MODE: n/a
+CONFIG_FILE: whitelist.json OWNER_ONLY: 1 POSIX_MODE: n/a
+CONFIG_FILES: 5
+WEAK_PERM_FILES: 0
+RESULT: PASS
+EXIT=0
+
+ELAPSED_SECONDS=0.313
+EXIT=0

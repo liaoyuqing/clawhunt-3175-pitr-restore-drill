@@ -260,6 +260,26 @@ def read_key_file(path) -> str:
     return secret
 
 
+def read_pgpass(path) -> str:
+    """Read the password field of a libpq pgpass file (owner-only, 0600)."""
+    assert_owner_only(path)
+    for raw in Path(path).read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        fields = line.split(":")
+        if len(fields) >= 5:
+            return ":".join(fields[4:])
+    raise UsageError("pgpass file " + str(path) + " has no host:port:db:user:password line")
+
+
+def write_pgpass(path, *, host: str, port: int, user: str, password: str,
+                 dbname: str = "*") -> Path:
+    """Write a 0600 libpq pgpass entry: host:port:db:user:password."""
+    text = str(host) + ":" + str(port) + ":" + dbname + ":" + user + ":" + password
+    return write_private_file(path, text + "\n")
+
+
 def fingerprint(secret: str) -> str:
     """A short digest that identifies a passphrase without revealing it."""
     return "sha256:" + hashlib.sha256(secret.encode("utf-8")).hexdigest()[:16]

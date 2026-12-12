@@ -497,6 +497,8 @@ def drill_record(sqlite_run, pg_run, fc_run=None):
     add("| docs/evidence/71-sg-drift.log | 安全组导出 PASS + DRIFT 反例 |")
     add("| docs/evidence/72-cloud-api.log | mock 云 API 接口桩：创建/回读/删除 |")
     add("| docs/evidence/77-offline-pitr-selftest.log | 离线编排层自检：manifest/参数/配置/promote/删除 |")
+    add("| docs/evidence/81-config-perms.log | 生成的配置 0600/属主专属 |")
+    add("| docs/evidence/82-no-secret-in-config.log | 配置文件口令赋值扫描 0 命中 |")
     add("| docs/evidence/78-ac3-live-whitelist.log | 真实 PG16 实例 pg_hba_file_rules（非 mock） |")
     add("| docs/evidence/79-readonly-verify.log | 校验连接只读：verify 只发 SELECT，DML 被 ReadOnlySqlTransaction 拒绝 |")
     add("| docs/evidence/drill-record.md | 本文件 |")
@@ -651,6 +653,12 @@ def main():
     runner.run("72-cloud-api.log", [
         "scripts/cloud_api_demo.py",
         "--screenshot", "docs/evidence/screenshots/73-ac3-cloud-sg.png",
+    ])
+    runner.run("81-config-perms.log", [
+        "scripts/check_config_security.py", "--focus", "perms",
+    ])
+    runner.run("82-no-secret-in-config.log", [
+        "scripts/check_config_security.py", "--focus", "secrets",
     ])
     if os.environ.get("RESTORE_PG_HOST"):
         runner.run("79-readonly-verify.log", [

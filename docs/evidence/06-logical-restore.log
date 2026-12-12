@@ -1,14 +1,14 @@
-$ python ops/restore/logical_restore.py --env test --date 2026-12-12 --new-instance-name logical-034413 --key-file E:\Temp\clawhunt-3175-secrets-l9j0rovd\dump.key --state-dir var/drill/state --backup-dir var/drill/backups
+$ python ops/restore/logical_restore.py --env test --date 2026-12-12 --new-instance-name logical-041950 --key-file E:\Temp\clawhunt-3175-secrets-o3da_4kb\dump.key --state-dir var/drill/state --backup-dir var/drill/backups
 
-LOGICAL_RESTORE instance=logical-034413 backend=sqlite status=restored
+LOGICAL_RESTORE instance=logical-041950 backend=sqlite status=restored
 DUMP_OBJECT: var\drill\backups\bucket\test\logical-2026-12-12.sqlite.enc
 DUMP_FORMAT: sqlite
 OBJECT_BYTES: 446580
-OBJECT_SHA256: 7a24748f44064a889a82732cd8b47e72e2a24c23941e5302db1fa0f159faec36
+OBJECT_SHA256: 4abaca938685865c11d7d2c14a2a1521b29551fe53ee0ab5c0b21b83abc75796
 PLAINTEXT_BYTES: 446464
-PLAINTEXT_SHA256: fbe9bc6097e9f84fd55265b1ac1b93d591a2d1c8cc4d54bb4510712996cc24e8
+PLAINTEXT_SHA256: f7fbc71ebf5cc6f1317e9b3fcd2cf96de917fbad5a7828a3a4af69b056c30080
 WHITELIST_CIDRS: 10.20.5.0/24
-DSN_MASKED: sqlite:///instances/logical-034413/instance.db
+DSN_MASKED: sqlite:///instances/logical-041950/instance.db
 
-ELAPSED_SECONDS=0.221
+ELAPSED_SECONDS=0.236
 EXIT=0

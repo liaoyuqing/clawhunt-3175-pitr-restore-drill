@@ -30,16 +30,22 @@ def main(argv=None) -> int:
     cluster = PgCluster(work / "source" / "data", port=port)
     was_running = cluster.is_running()
     cluster.stop()
-    auth_file = work / "source.auth"
+    info_path = work / "source.json"
+    pgpass = work.parent / "pgpass" / "source.pgpass"
+    if info_path.exists():
+        info = json.loads(info_path.read_text(encoding="utf-8"))
+        if info.get("pgpass"):
+            pgpass = Path(info["pgpass"])
+            pgpass = pgpass if pgpass.is_absolute() else ROOT / pgpass
     removed = False
-    if auth_file.exists():
+    if pgpass.exists():
         # 0600 owner-only files also deny the owner delete on Windows, so use
         # the same ACL-aware removal helper as the rest of the kit.
-        keys.discard(auth_file)
-        removed = not auth_file.exists()
+        keys.discard(pgpass)
+        removed = not pgpass.exists()
     print("SOURCE_WAS_RUNNING: " + ("1" if was_running else "0"))
     print("SOURCE_STOPPED: 1")
-    print("SOURCE_AUTH_FILE_REMOVED: " + ("1" if removed else "0"))
+    print("SOURCE_PGPASS_FILE_REMOVED: " + ("1" if removed else "0"))
     return 0
 
 

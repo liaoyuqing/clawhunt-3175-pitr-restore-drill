@@ -12,7 +12,9 @@ import runpy
 import sys
 from pathlib import Path
 
-TARGET = Path(__file__).resolve().parents[1] / "ops" / "restore" / "pg_native_drill.py"
+# absolute() keeps a subst drive (X:) intact; resolve() would expand it to the
+# real E:\... path, which breaks PostgreSQL archive_command on non-ASCII paths.
+TARGET = Path(__file__).absolute().parents[1] / "ops" / "restore" / "pg_native_drill.py"
 
 if __name__ == "__main__":
     sys.argv[0] = str(TARGET)

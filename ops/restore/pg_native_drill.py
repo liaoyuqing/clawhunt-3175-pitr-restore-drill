@@ -36,6 +36,7 @@ from pathlib import Path
 ROOT = Path(__file__).absolute().parents[2]
 sys.path.insert(0, str(ROOT / "ops" / "restore"))
 
+from rlib import keys  # noqa: E402
 from rlib.pgcluster import locate_bin_dir  # noqa: E402
 
 EVID = ROOT / "docs" / "evidence"
@@ -226,17 +227,16 @@ def main(argv=None) -> int:
 
     runner = Runner(env)
     work_arg = relative(work)
-    archive_arg = str(archive)
+    archive_arg = relative(archive)
     state_arg = relative(state)
     backups_arg = relative(backups)
     source_data = source / "data"
 
     if args.reuse_source:
         info_path = work / "source.json"
-        auth_path = work / "source.auth"
-        if not info_path.exists() or not auth_path.exists():
-            print("REUSE_SOURCE: FAIL (missing " + relative(info_path) + " or "
-                  + relative(auth_path) + "; run once without --reuse-source)")
+        if not info_path.exists():
+            print("REUSE_SOURCE: FAIL (missing " + relative(info_path)
+                  + "; run once without --reuse-source)")
             return 2
         print("REUSE_SOURCE: 1")
         print("INITDB_SOURCE: reusing " + relative(source_data))
@@ -262,20 +262,24 @@ def main(argv=None) -> int:
 
     source_info = json.loads((work / "source.json").read_text(encoding="utf-8"))
     port = int(source_info["port"])
-    auth_path = work / "source.auth"
-    password = auth_path.read_text(encoding="utf-8").strip()
+    pgpass = work.parent / "pgpass" / "source.pgpass"
+    if source_info.get("pgpass"):
+        pgpass = Path(source_info["pgpass"])
+        pgpass = pgpass if pgpass.is_absolute() else ROOT / pgpass
+    password = keys.read_pgpass(pgpass)
     if not password:
-        print("NATIVE_PG_PREFLIGHT: FAIL (empty source.auth)")
+        print("NATIVE_PG_PREFLIGHT: FAIL (empty source.pgpass)")
         return 2
     env.update({
         "RESTORE_PG_HOST": "127.0.0.1",
         "RESTORE_PG_PORT": str(port),
         "RESTORE_PG_USER": "postgres",
         "RESTORE_PG_PASSWORD": password,
+        "PGPASSFILE": str(pgpass),
     })
     print("INITDB_SOURCE: " + relative(source_data))
     print("PORT: " + str(port))
-    print("SOURCE_AUTH_FILE: " + relative(auth_path) + " (0600, value not logged)")
+    print("SOURCE_PGPASS_FILE: " + relative(pgpass) + " (0600, value not logged)")
     runner.run("21-pg-base-backup.log", [
         "ops/restore/base_backup.py", "--env", "test",
         "--backup-dir", backups_arg, "--json", "docs/evidence/pg-base-backup.json",

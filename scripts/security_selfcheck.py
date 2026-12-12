@@ -32,7 +32,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ops" / "restore"))
-from rlib import fsutil, keys  # noqa: E402
+from rlib import configsec, fsutil, hba, keys  # noqa: E402
 
 SECRET_PATTERNS = (
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----",
@@ -141,6 +141,15 @@ def check_permissions(work: Path) -> int:
     signal = recovery / "recovery.signal"
     keys.write_private_file(auto, "port = 5544\nrestore_command = '<archive>/%f\'\n")
     keys.write_private_file(signal, "")
+    # every generated config file is owner-only and free of credential lines
+    generated = [
+        (recovery / "pg_hba.conf", hba.render(["10.20.5.0/24"])),
+        (recovery / "whitelist.json", '{"policy": "bastion-only"}\n'),
+        (recovery / "selfcheck.pgpass", "127.0.0.1:5544:*:postgres:redacted\n"),
+    ]
+    for path, text in generated:
+        keys.write_private_file(path, text, owner_write=True)
+        configsec.harden(path)
     # create all nodes first, then harden each: a child created under an
     # already-hardened parent receives Windows default SYSTEM ACEs and is not
     # owner-only; the drill creates its tree and then restricts each node.
@@ -153,6 +162,10 @@ def check_permissions(work: Path) -> int:
     key_report = keys.permissions(key)
     auto_report = keys.permissions(auto)
     signal_report = keys.permissions(signal)
+    generated_reports = [(p, keys.permissions(p)) for p, _ in generated]
+    generated_owner = all(r["owner_only"] for _, r in generated_reports)
+    generated_secret_hits = sum(len(configsec.scan_secrets(p.read_text(encoding="utf-8")))
+                                for p, _ in generated)
     posix = os.name != "nt"
     dir_mode = "%04o" % stat.S_IMODE(fixture.stat().st_mode) if posix else "acl"
     key_mode = "%04o" % stat.S_IMODE(key.stat().st_mode) if posix else "acl"
@@ -164,10 +177,19 @@ def check_permissions(work: Path) -> int:
     print("SEC_PERM_KEY_PATH_OUTSIDE_REPO: 1")
     print("SEC_RECOVERY_CONFIG_FIXTURE_OWNER_ONLY: "
           + ("1" if auto_report["owner_only"] and signal_report["owner_only"] else "0"))
+    print("SEC_GENERATED_CONFIG_FILES: " + str(len(generated)))
+    print("SEC_GENERATED_CONFIG_ALL_OWNER_ONLY: " + ("1" if generated_owner else "0"))
+    print("SEC_GENERATED_CONFIG_SECRET_HITS: " + str(generated_secret_hits))
+    for path, report in generated_reports:
+        print("SEC_GENERATED_CONFIG: " + path.name
+              + " OWNER_ONLY: " + ("1" if report["owner_only"] else "0"))
     checks = (dir_report["owner_only"] and instance_report["owner_only"]
               and key_report["owner_only"] and auto_report["owner_only"]
-              and signal_report["owner_only"])
+              and signal_report["owner_only"] and generated_owner
+              and generated_secret_hits == 0)
     if posix:
+        checks = checks and all((stat.S_IMODE(p.stat().st_mode) & 0o077) == 0
+                                for p, _ in generated)
         checks = checks and (stat.S_IMODE(fixture.stat().st_mode) & 0o077) == 0
         checks = checks and (stat.S_IMODE(key.stat().st_mode) & 0o077) == 0
         checks = checks and (stat.S_IMODE(auto.stat().st_mode) & 0o077) == 0
@@ -175,12 +197,16 @@ def check_permissions(work: Path) -> int:
     unrestrict_tree(fixture)
     keys.discard(key)
     shutil.rmtree(key_dir, ignore_errors=True)
+    print("SEC_PERM_GENERATED_CONFIG_REMOVED: "
+          + ("1" if not any(p.exists() for p, _ in generated) else "0"))
     print("SEC_PERM_FIXTURE_REMOVED: " + ("1" if not fixture.exists() else "0"))
     print("SEC_PERM_KEY_FIXTURE_REMOVED: " + ("1" if not key.exists() else "0"))
-    return 1 if checks and not fixture.exists() and not key.exists() else 0
+    return 1 if (checks and not fixture.exists() and not key.exists()
+                 and not any(p.exists() for p, _ in generated)) else 0
 
 
-RECOVERY_NAMES = ("postgresql.auto.conf", "recovery.signal", "standby.signal")
+RECOVERY_NAMES = ("postgresql.auto.conf", "recovery.signal", "standby.signal",
+                  "pg_hba.conf", "whitelist.json", "whitelist.txt")
 
 
 def check_external_kek(work: Path) -> int:
@@ -216,12 +242,28 @@ def check_recovery_configs(work: Path) -> int:
             if (path.is_file() and path.name in RECOVERY_NAMES
                     and "instances" in path.parts):
                 configs.append(path)
+    if work.exists():
+        for path in work.rglob("*.pgpass"):
+            if path.is_file() and "instances" in path.parts:
+                configs.append(path)
     bad = [p for p in configs if not keys.permissions(p)["owner_only"]]
+    secret_hits = []
+    for path in configs:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for number, line in configsec.scan_secrets(text):
+            secret_hits.append((path, number, line))
     print("SEC_RECOVERY_CONFIG_FILES: " + str(len(configs)))
     print("SEC_RECOVERY_CONFIG_ALL_OWNER_ONLY: " + ("1" if not bad else "0"))
+    print("SEC_RECOVERY_CONFIG_SECRET_HITS: " + str(len(secret_hits)))
+    for path, number, line in secret_hits:
+        print("SEC_RECOVERY_CONFIG_SECRET: " + str(path) + ":" + str(number)
+              + " " + line[:120])
     for path in bad:
         print("SEC_RECOVERY_CONFIG_NOT_OWNER_ONLY: " + str(path))
-    return 1 if not bad else 0
+    return 1 if not bad and not secret_hits else 0
 
 
 def cleanup_workdir(work: Path) -> int:

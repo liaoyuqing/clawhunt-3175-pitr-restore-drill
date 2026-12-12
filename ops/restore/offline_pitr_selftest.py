@@ -173,11 +173,11 @@ def main() -> int:
 
         local_pg.PgCluster = FakeCluster
         local_pg.free_port = lambda candidates=None, host="127.0.0.1": 55432
-        hba_rows = [{"rule_number": 1, "type": "local", "database": "all",
-                     "user_name": "all", "address": None, "netmask": None,
-                     "auth_method": "scram-sha-256"},
-                    {"rule_number": 2, "type": "hostnossl", "database": "all",
+        hba_rows = [{"rule_number": 1, "type": "host", "database": "all",
                      "user_name": "all", "address": "127.0.0.1", "netmask": "255.255.255.255",
+                     "auth_method": "scram-sha-256"},
+                    {"rule_number": 2, "type": "host", "database": "all",
+                     "user_name": "all", "address": "::1", "netmask": None,
                      "auth_method": "scram-sha-256"},
                     {"rule_number": 3, "type": "host", "database": "all",
                      "user_name": "all", "address": "10.20.5.0", "netmask": "255.255.255.0",
@@ -256,10 +256,16 @@ def main() -> int:
                       if line.split() and line.split()[0] == "host"]
         check("PG_HBA_WRITTEN_BEFORE_START", hba_path.exists(),
               "pitr_restore wrote pg_hba.conf before the server start")
+        non_loopback = [line for line in host_lines
+                        if "127.0.0.1" not in line and "::1" not in line]
         check("PG_HBA_ONE_BASTION_HOST_RULE",
-              len(host_lines) == 1 and "10.20.5.0/24" in host_lines[0]
-              and "scram-sha-256" in host_lines[0],
-              host_lines[0].strip() if host_lines else "no host rule")
+              len(host_lines) == 3 and len(non_loopback) == 1
+              and "10.20.5.0/24" in non_loopback[0]
+              and "scram-sha-256" in non_loopback[0],
+              non_loopback[0].strip() if non_loopback else "no host rule")
+        check("PG_HBA_NO_WEAK_AUTH",
+              not any(weak in hba_text for weak in ("hostnossl", " trust", " md5", " password")),
+              "no trust/md5/password/hostnossl line")
         check("PG_HBA_NO_WORLD_OPEN", "0.0.0.0/0" not in hba_text,
               "no world-open rule")
         check("PG_HBA_LOCAL_ADMIN_RULE", "local" in hba_text,
@@ -267,7 +273,7 @@ def main() -> int:
         applied_json = json.loads(
             (instance_dir / "whitelist.json").read_text(encoding="utf-8"))
         check("WHITELIST_JSON_HAS_PG_HBA",
-              (applied_json.get("pg_hba") or {}).get("after_start", {}).get("host_rules") == 1,
+              (applied_json.get("pg_hba") or {}).get("after_start", {}).get("host_rules") == 3,
               "server-side gate recorded in whitelist.json")
         check("PG_HBA_SERVER_GATE_BASTION",
               (applied_json.get("pg_hba") or {}).get("bastion_cidrs") == ["10.20.5.0/24"],

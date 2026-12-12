@@ -1,9 +1,9 @@
 {
   "operation": "base_backup",
   "backend": "postgres",
-  "base_id": "base-20261212T034540Z",
-  "folder": "var\\drill\\native\\backups\\base-20261212T034540Z",
-  "elapsed_seconds": 1.891,
+  "base_id": "base-20261212T042128Z",
+  "folder": "var\\drill\\native\\backups\\base-20261212T042128Z",
+  "elapsed_seconds": 2.125,
   "bytes": 49857955,
   "file_count": 1302,
   "server_version": "postgres (PostgreSQL) 16.4",

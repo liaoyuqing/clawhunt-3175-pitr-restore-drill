@@ -131,9 +131,11 @@ provider 层把「云控制面」与「数据面」分开，同一套校验逻�
 
 白名单是恢复命令自身的一步：`pitr_restore.sh --bastion-cidr <CIDR>`（或 env
 `RESTORE_BASTION_CIDR`，未给则报错退出）在实例启动前写 `pg_hba.conf`——只允许
-`host all all <CIDR> scram-sha-256` 一条 `host` 规则、外加 `local` 管理规则和一条
-`hostnossl` 回环校验通道（drill 自己的 psql 用）；启动前自检不过就删掉刚复制的 data
-目录并退出 3，实例不会起来。`--whitelist-out` 输出实际片段与服务端回报的
+`local` + 回环 IPv4 + 回环 IPv6 + `host all all <CIDR> scram-sha-256` 共 4 行，全部
+`scram-sha-256`（无 `trust`/`hostnossl`/`md5`/`password`）；启动前自检不过就删掉刚复制的
+data 目录并退出 3，实例不会起来。生成的 `pg_hba.conf`/`postgresql.auto.conf`/
+`recovery.signal`/`whitelist.json`/`*.pgpass` 一律 0600/属主专属且不含口令赋值，
+口令只经环境变量或 libpq pgpass 传递。`--whitelist-out` 输出实际片段与服务端回报的
 `pg_hba_file_rules`。
 
 ## 诚实声明（mock 面）
@@ -213,7 +215,7 @@ python ops/restore/pg_native_drill.py   # ③ 有 PG16 二进制的机器：自�
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志与截图
 # 可选：额外在可达的 PostgreSQL 上复跑（设置 RESTORE_PG_*），并在本机归档机上产真 -Fc：
 # RESTORE_FC_PG_PORT=55433 python scripts/run_evidence.py
-python -m pytest tests -ra              # 53 个用例，52 passed + 1 skipped（需 RESTORE_PG_* / PG16 归档）
+python -m pytest tests -ra              # 54 个用例，53 passed + 1 skipped（带 RESTORE_PG_*）
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →

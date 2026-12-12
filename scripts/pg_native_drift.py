@@ -43,7 +43,7 @@ def main(argv=None) -> int:
     password = os.environ.get("RESTORE_PG_PASSWORD")
     if not password:
         raise SystemExit("RESTORE_PG_PASSWORD must be set for the native source; "
-                         "the drill forwards it from <work>/source.auth")
+                         "the drill forwards it from var/drill/pgpass/source.pgpass")
     cluster = PgCluster(work / "source" / "data", port=port, password=password)
     db = "restore_drill_test_source"
 

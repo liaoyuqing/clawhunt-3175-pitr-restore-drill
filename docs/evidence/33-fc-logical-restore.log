@@ -1,17 +1,17 @@
-$ python ops/restore/logical_restore.py --env test --backend postgres --date 2026-12-12 --new-instance-name fc-logical-034436 --key-file E:\Temp\clawhunt-3175-secrets-l9j0rovd\dump.key --state-dir var/drill/fc-state --backup-dir var/drill/fc-backups
+$ python ops/restore/logical_restore.py --env test --backend postgres --date 2026-12-12 --new-instance-name fc-logical-042016 --key-file E:\Temp\clawhunt-3175-secrets-o3da_4kb\dump.key --state-dir var/drill/fc-state --backup-dir var/drill/fc-backups
 
-LOGICAL_RESTORE instance=fc-logical-034436 backend=postgres status=restored
+LOGICAL_RESTORE instance=fc-logical-042016 backend=postgres status=restored
 DUMP_OBJECT: var\drill\fc-backups\bucket\test\pg-dump-2026-12-12.dump.enc
 DUMP_FORMAT: custom
 OBJECT_BYTES: 316757
-OBJECT_SHA256: 42333fd88250f5abb41d4b1f2ce661a193a04901c57977cc0ff7bbb8ae828a57
+OBJECT_SHA256: 1f5906fab7d42a341495cc3c89fbf40c18de48ca71f2500b2050fc925d171fe1
 PLAINTEXT_BYTES: 316641
-PLAINTEXT_SHA256: 2811bebe20033ebdae05a0e311f8f68a28e26fbacea4fe97372b0b7a9d23072b
+PLAINTEXT_SHA256: 30ec48ccc59a2499261016d11188d17afd1dc7dd1d0103757ba4fde9076b3f4b
 DUMP_ARCHIVE: pg_dump archive v1.15-0 CUSTOM int=4 off=8 bytes=316641
 PG_RESTORE: pg_restore (PostgreSQL) 16.4
 KEY_SOURCE: envelope:RSTOR4 (local KEK or KMS command) (not-applicable)
 WHITELIST_CIDRS: 10.20.5.0/24
-DSN_MASKED: postgresql://postgres:***@<pg-host>:5433/archive_rig_test_fc_logical_034436
+DSN_MASKED: postgresql://postgres:***@<pg-host>:5433/archive_rig_test_fc_logical_042016
 
-ELAPSED_SECONDS=0.966
+ELAPSED_SECONDS=0.9
 EXIT=0

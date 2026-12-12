@@ -26,7 +26,7 @@ from pathlib import Path
 from ..adapters import PgAdapter, quote_ident
 from ..config import Settings
 from ..errors import BackendError, UsageError
-from .. import hba, keys
+from .. import configsec, hba, keys
 from ..fsutil import remove_tree
 from ..pgcluster import PgCluster, free_port, restore_command
 from ..timeutil import iso_utc
@@ -279,6 +279,7 @@ class LocalPgProvider(Provider):
         before_start = hba.verify_text(hba_text, bastion)
         hba_path = data / "pg_hba.conf"
         keys.write_private_file(hba_path, hba_text, owner_write=True)
+        configsec.enforce(hba_path)
         self._write_recovery_config(data, port, target, archive)
         log = folder / "recovery.log"
         cluster = PgCluster(data, port=port, log_path=log,
@@ -363,7 +364,9 @@ class LocalPgProvider(Provider):
         # owner-only from creation: the recovery config can reveal the archive
         # path and target timestamp even though it carries no password/DSN.
         keys.write_private_file(auto_conf, payload, owner_write=True)
-        keys.write_private_file(data / "recovery.signal", "", owner_write=True)
+        configsec.enforce(auto_conf)
+        signal = keys.write_private_file(data / "recovery.signal", "", owner_write=True)
+        configsec.enforce(signal)
 
     def _finalize(self, name: str, meta: dict, normalized) -> None:
         pending = self._pending_meta.get(name)

@@ -32,11 +32,11 @@ import make_demo_data  # noqa: E402
 import pitr_restore  # noqa: E402
 import snapshot_source  # noqa: E402
 import verify_restore  # noqa: E402
-from rlib import cli, crypto, dumpfmt, hba, keys  # noqa: E402
+from rlib import cli, configsec, crypto, dumpfmt, hba, keys  # noqa: E402
 from rlib.config import load_settings  # noqa: E402
 from rlib.crypto import decrypt_bytes, encrypt_bytes  # noqa: E402
-from rlib.errors import (BackendError, InstanceConflict, UsageError,  # noqa: E402
-                         WhitelistError, WhitelistGateError)
+from rlib.errors import (BackendError, InstanceConflict, RestoreError,  # noqa: E402
+                         UsageError, WhitelistError, WhitelistGateError)
 from rlib.providers import get_provider  # noqa: E402
 from rlib.timeutil import TimeParseError, iso_utc, parse_target_time, utc_now  # noqa: E402
 from rlib.whitelist import assert_bastion_only  # noqa: E402
@@ -318,15 +318,21 @@ def test_pitr_requires_a_bastion_cidr(drill, monkeypatch):
     assert not (drill["state"] / "instances" / "drill-nobastion").exists()
 
 
-def test_generated_pg_hba_has_exactly_one_bastion_host_rule():
+def test_generated_pg_hba_has_loopback_and_exactly_one_bastion_host_rule():
     text = hba.render([BASTION])
     host_lines = [line for line in text.splitlines()
                   if line.split() and line.split()[0] == "host"]
-    assert len(host_lines) == 1
-    assert BASTION in host_lines[0]
-    assert "scram-sha-256" in host_lines[0]
+    non_loopback = [line for line in host_lines
+                    if "127.0.0.1/32" not in line and "::1/128" not in line]
+    assert len(host_lines) == 3
+    assert len(non_loopback) == 1
+    assert BASTION in non_loopback[0]
+    assert all("scram-sha-256" in line for line in host_lines)
+    assert "hostnossl" not in text and " trust" not in text
     facts = hba.verify_text(text, [BASTION])
-    assert facts["host_rules"] == 1
+    assert facts["host_rules"] == 3
+    assert facts["bastion_host_rules"] == 1
+    assert facts["loopback_host_rules"] == 2
     assert facts["bastion"] == BASTION
     assert facts["local_rules"] >= 1
     assert facts["world_open"] == 0
@@ -334,6 +340,23 @@ def test_generated_pg_hba_has_exactly_one_bastion_host_rule():
         hba.verify_text("host all all 0.0.0.0/0 scram-sha-256\n", [BASTION])
     with pytest.raises(WhitelistGateError):
         hba.verify_text(text.replace(BASTION, "10.20.6.0/24"), [BASTION])
+    with pytest.raises(WhitelistGateError):
+        hba.verify_text(text + "host all all 127.0.0.1/32 trust\n", [BASTION])
+    with pytest.raises(WhitelistGateError):
+        hba.verify_text(text + "hostnossl all all 127.0.0.1/32 scram-sha-256\n", [BASTION])
+
+
+def test_configsec_refuses_secret_assignments_and_enforces_owner_only(tmp_path):
+    path = tmp_path / "postgresql.auto.conf"
+    path.write_text("port = 5434\n", encoding="utf-8")
+    configsec.enforce(path)
+    configsec.assert_owner_only(path)
+    assert configsec.scan_secrets(path.read_text(encoding="utf-8")) == []
+    path.write_text("port = 5434\npassword = hunter2\n", encoding="utf-8")
+    hits = configsec.scan_secrets(path.read_text(encoding="utf-8"))
+    assert len(hits) == 1
+    with pytest.raises(RestoreError):
+        configsec.assert_no_secrets(path)
 
 
 # -- 5. verification: PASS and each failure class -------------------------

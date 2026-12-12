@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .. import configsec, keys
 from ..backup import load_manifest, require_tables_known
 from ..config import Settings
 from ..errors import InstanceConflict
@@ -227,9 +228,11 @@ class Provider:
             artifact["pg_hba"] = applied
         folder = self._instance_dir(name)
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / "whitelist.json").write_text(
-            json.dumps(artifact, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        (folder / "whitelist.txt").write_text(render_text(artifact), encoding="utf-8")
+        configsec.enforce(keys.write_private_file(
+            folder / "whitelist.json",
+            json.dumps(artifact, indent=2, ensure_ascii=False) + "\n"))
+        configsec.enforce(keys.write_private_file(
+            folder / "whitelist.txt", render_text(artifact)))
         meta = dict(meta)
         meta["instance"] = name
         meta["dsn_masked"] = self.dsn_masked(name)

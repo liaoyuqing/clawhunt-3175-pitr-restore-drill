@@ -36,7 +36,7 @@ sys.path.insert(0, str(ROOT / "ops" / "restore"))
 sys.path.insert(0, str(ROOT / "ops" / "restore" / "rlib"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from rlib import hba  # noqa: E402
+from rlib import hba, keys  # noqa: E402
 from rlib.whitelist import DEFAULT_BASTION  # noqa: E402
 import capture_whitelist as shot  # noqa: E402
 
@@ -222,9 +222,15 @@ def main(argv=None) -> int:
             print("EXIT=2")
             return 2
     password = os.environ.get("RESTORE_PG_PASSWORD") or ""
-    auth_file = work / "source.auth"
-    if not password and auth_file.exists():
-        password = auth_file.read_text(encoding="utf-8").strip()
+    pgpass = work.parent / "pgpass" / "source.pgpass"
+    info_path = work / "source.json"
+    if info_path.exists():
+        info = json.loads(info_path.read_text(encoding="utf-8"))
+        if info.get("pgpass"):
+            pgpass = Path(info["pgpass"])
+            pgpass = pgpass if pgpass.is_absolute() else ROOT / pgpass
+    if not password and pgpass.exists():
+        password = keys.read_pgpass(pgpass)
     env = dict(os.environ)
     env["PGSSLMODE"] = "disable"
     if password:
@@ -255,6 +261,10 @@ def main(argv=None) -> int:
     output = "\n".join(collected)
     host_rows = [line.strip() for line in output.splitlines()
                  if re.match(r"^\d+\|host\|", line.strip())]
+    loopback = ("127.0.0.1", "::1")
+    bastion_rows = [row for row in host_rows
+                    if row.split("|")[4] not in loopback]
+    loopback_rows = [row for row in host_rows if row.split("|")[4] in loopback]
     log.extend([
         "QUERY: " + QUERY,
         "HBA_FILE_SHOWN: " + relative(hba_file),
@@ -264,26 +274,32 @@ def main(argv=None) -> int:
         "PSQL_OUTPUT_END",
         "",
         "RULE_COUNT: " + str(len(host_rows)),
+        "BASTION_HOST_RULE_COUNT: " + str(len(bastion_rows)),
+        "LOOPBACK_HOST_RULE_COUNT: " + str(len(loopback_rows)),
     ])
-    if len(host_rows) != 1:
-        log.append("ASSERT_ONLY_ONE_HOST_RULE: FAIL")
+    if len(bastion_rows) != 1 or len(loopback_rows) != 2:
+        log.append("ASSERT_ONE_NON_LOOPBACK_HOST_RULE: FAIL")
         result = 1
     else:
-        fields = host_rows[0].split("|")
-        log.append("HOST_RULE: " + host_rows[0])
+        fields = bastion_rows[0].split("|")
+        log.append("HOST_RULE: " + bastion_rows[0])
         address = fields[4] if len(fields) > 4 else ""
         netmask = fields[5] if len(fields) > 5 else ""
         auth = fields[6] if len(fields) > 6 else ""
+        weak = [row for row in host_rows
+                if not row.endswith("|scram-sha-256")]
         checks = {
-            "ASSERT_ONLY_ONE_HOST_RULE": "PASS",
+            "ASSERT_ONE_NON_LOOPBACK_HOST_RULE": "PASS",
             "ASSERT_ADDRESS_BASTION": "PASS"
             if address == (args.bastion_cidr or BASTION).split("/")[0] else "FAIL",
             "ASSERT_NETMASK_BASTION": "PASS" if netmask == "255.255.255.0" else "FAIL",
             "ASSERT_AUTH_METHOD": "PASS" if auth == "scram-sha-256" else "FAIL",
+            "ASSERT_ALL_HOST_RULES_SCRAM": "PASS" if not weak else "FAIL",
             "ASSERT_NO_WORLD_OPEN": "PASS"
-            if "0.0.0.0/0" not in host_rows[0] and address != "0.0.0.0" else "FAIL",
+            if not any("0.0.0.0" in row or "|trust|" in row or "|md5|" in row
+                       or "|password|" in row for row in host_rows) else "FAIL",
             "ASSERT_WHITELIST_JSON_AGREES": "PASS"
-            if (gate.get("after_start") or {}).get("host_rules") == 1 else "FAIL",
+            if (gate.get("after_start") or {}).get("host_rules") == 3 else "FAIL",
         }
         for key, value in checks.items():
             log.append(key + ": " + value)

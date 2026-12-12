@@ -43,7 +43,7 @@
 | --- | --- | --- | --- | --- |
 | 1 | 拍源实例快照（演练前基准） | `python ops/restore/snapshot_source.py --instance source --out var/drill/snapshot.json` | < 1 秒 | 0.169 秒 |
 | 2 | 试运行，只看计划不动数据 | `bash ops/restore/pitr_restore.sh --env test --bastion-cidr <BASTION_CIDR> --target-time <TARGET> --new-instance-name <DRILL> --dry-run --json docs/evidence/dry-run.json` | < 1 秒 | 0.144 秒 |
-| 3 | **正式恢复**到新临时实例（启动前自动写 `pg_hba.conf` 并自检） | `bash ops/restore/pitr_restore.sh --env test --bastion-cidr <BASTION_CIDR> --target-time <TARGET> --new-instance-name <DRILL> --whitelist-out docs/evidence/whitelist.json --json docs/evidence/pitr-summary.json` | 1–3 分钟（随数据量） | 1.49 秒（SQLite 样例） |
+| 3 | **正式恢复**到新临时实例（启动前自动写 `pg_hba.conf` 并自检） | `bash ops/restore/pitr_restore.sh --env test --bastion-cidr <BASTION_CIDR> --target-time <TARGET> --new-instance-name <DRILL> --whitelist-out docs/evidence/whitelist.json --json docs/evidence/pitr-summary.json` | 1–3 分钟（随数据量） | 0.336 秒（SQLite 样例；端到端 0.508 秒） |
 | 4 | 复核白名单仍只有堡垒机网段（实例启动后由服务端报告） | `python ops/restore/whitelist_check.py --file var/restore/instances/<DRILL>/whitelist.json` | < 1 秒 | 0.108 秒 |
 | 5 | 一致性校验（PASS 判据） | `python ops/restore/verify_restore.py --snapshot var/drill/snapshot.json --instance <DRILL> --out-json docs/evidence/verify-pass.json --out-md docs/evidence/verify-pass.md` | 1–5 分钟 | 0.326 秒 |
 | 6 | 负向演示：删 1 行 | `python ops/restore/drill_break.py --instance <DRILL> --table audit_events --mode delete-row` | < 1 秒 | 0.127 秒 |
@@ -57,12 +57,21 @@
 `pg_hba_file_rules`）、`dsn_masked`（口令/主机已脱敏），直接抄进演练记录。
 
 白名单是**恢复命令自身的一步**，不是演练后人工改文件：`pitr_restore.py --bastion-cidr`
-在实例启动**之前**把 `pg_hba.conf` 写成「`local` 管理规则 + `hostnossl` 回环校验通道 +
-`host all all <BASTION_CIDR> scram-sha-256`」，先做启动前自检（`host` 规则必须恰好 1 条、
-地址等于堡垒机网段、无 `0.0.0.0/0`），不合规就**删除刚复制的 data 目录并退出 3**，实例
-根本不会起来；启动后再次查询 `pg_hba_file_rules` 复核，把两份结果都写进 `whitelist.json`。
-`hostnossl` 回环规则只给本机 `psql` 校验用，类型不是 `host`，所以 `host` 规则计数恒为 1；
-Windows 上 `local` 规则不承载 TCP 连接，这条通道是必须的。
+在实例启动**之前**生成 `pg_hba.conf`，只保留 `scram-sha-256`（无 `trust`/`hostnossl`/
+`md5`/`password`）：
+
+```
+local   all all                        scram-sha-256
+host    all all 127.0.0.1/32           scram-sha-256
+host    all all ::1/128                scram-sha-256
+host    all all <BASTION_CIDR>         scram-sha-256
+```
+
+启动前自检：无弱认证行、`host` 规则恰好 3 条（2 条回环 + 1 条堡垒网段）、非回环地址只有
+堡垒网段、无 `0.0.0.0/0`；不合规就**删除刚复制的 data 目录并退出 3**，实例根本不会起来；
+启动后再查询 `pg_hba_file_rules` 复核同样三项，把写入原文与服务端回报都写进 `whitelist.json`。
+生成的文件（`pg_hba.conf`、`postgresql.auto.conf`、`recovery.signal`、`whitelist.json`）
+统一 0600/属主专属，内容不得含口令；口令只经 `PGPASSWORD` 环境变量传子进程。
 
 ### 3.1 恢复机制（照实写，不是 WAL）
 
@@ -98,8 +107,9 @@ python ops/restore/pg_native_drill.py
 
 每次运行由 `scripts/pg_native_source.py` 在 `var/drill/native/source` 执行 `initdb`，
 建一个**全新的源集群**（不是复用 5433 上的现成实例，也不需要预置数据库/口令）；端口从 5434
-起自动挑空闲端口，临时口令写入 `var/drill/native/source.auth`（0600，演练结束删除），
-只经环境变量传给子进程，不落命令行和日志。只有显式 `--reuse-source` 才复用已有源集群。
+起自动挑空闲端口，临时口令只写 `var/drill/pgpass/source.pgpass`（0600 libpq pgpass，
+`PGPASSFILE` 指向它，停源时删除），再经环境变量传给子进程，不落命令行和日志；
+`initdb` 用的一次性 pwfile 在建库后立即删除。只有显式 `--reuse-source` 才复用已有源集群。
 
 `RESTORE_PG_BIN_DIR` 未设时按 `RESTORE_PG_BIN_DIR` → `PATH` → `C:\pgsql16\bin` →
 `/usr/lib/postgresql/16/bin` 自动探测；都找不到就调用 `scripts/preflight_pg.py` 打印安装指引，
@@ -289,10 +299,11 @@ python scripts/capture_live_whitelist.py --instance <DRILL> \
 ```
 
 脚本读 `<state>/instances/<DRILL>/whitelist.json` 的 `pg_hba`（写入原文 + 启动前/启动后自检），
-再用 `psql` 执行 `show hba_file;` 与 `pg_hba_file_rules` 查询（只查 `host`/`hostnossl`），
-断言 6 项：`ASSERT_ONLY_ONE_HOST_RULE`、`ASSERT_ADDRESS_BASTION`、`ASSERT_NETMASK_BASTION`、
-`ASSERT_AUTH_METHOD`、`ASSERT_NO_WORLD_OPEN`、`ASSERT_WHITELIST_JSON_AGREES`；输出
-`78-ac3-live-whitelist.log`（实例名/端口/查询原文/psql 输出/`RULE_COUNT 1`）与
+再用 `psql` 执行 `show hba_file;` 与 `pg_hba_file_rules` 查询（只查 `host`），
+断言 6 项：`ASSERT_ONE_NON_LOOPBACK_HOST_RULE`、`ASSERT_ADDRESS_BASTION`、
+`ASSERT_NETMASK_BASTION`、`ASSERT_AUTH_METHOD`、`ASSERT_ALL_HOST_RULES_SCRAM`、
+`ASSERT_NO_WORLD_OPEN`、`ASSERT_WHITELIST_JSON_AGREES`（共 7 条，输出逐条 PASS）；输出
+`78-ac3-live-whitelist.log`（实例名/端口/查询原文/psql 输出/`RULE_COUNT 3`）与
 `screenshots/78-ac3-live-instance.png`（页头写明“pitr_restore --bastion-cidr 自动写入”）。
 
 没有 PG16 时脚本打印 `LIVE_WHITELIST_PREFLIGHT: FAIL` 与安装/`RESTORE_PG_BIN_DIR` 指引，
@@ -376,6 +387,10 @@ python scripts/security_selfcheck.py --work-dir var/drill
 - `SEC_PERM_DIR_OWNER_ONLY: 1`、`SEC_PERM_INSTANCE_DIR_OWNER_ONLY: 1`、
   `SEC_PERM_KEY_OWNER_ONLY: 1`：新建目录 0700、KEK 文件 0600；Windows 走与 `rlib/keys.py`
   相同的 DACL 枚举（任何非属主 allow ACE 都拒绝）；
+- `SEC_GENERATED_CONFIG_FILES: 3`、`SEC_GENERATED_CONFIG_ALL_OWNER_ONLY: 1`、
+  `SEC_GENERATED_CONFIG_SECRET_HITS: 0`：`pg_hba.conf`、`whitelist.json`、`*.pgpass` 等生成文件
+  一律 0600/属主专属，且不含 `password = ...` 形式的赋值（81/82 号日志同样由
+  `scripts/check_config_security.py --focus perms|secrets` 产出）；
 - `SEC_RECOVERY_CONFIG_FIXTURE_OWNER_ONLY: 1`、`SEC_RECOVERY_CONFIG_ALL_OWNER_ONLY: 1`：
   `postgresql.auto.conf`、`recovery.signal`/`standby.signal` 与 KEK 一样 0600，文件内无口令/DSN；
 - `SEC_CLEANUP_INSTANCE_DIRS_ABSENT: 1`、`SEC_CLEANUP_KEY_FILES_ABSENT: 1`、

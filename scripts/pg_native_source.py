@@ -70,16 +70,26 @@ def main(argv=None) -> int:
         remove_tree(archive)
     archive.mkdir(parents=True, exist_ok=True)
     data = work / "source" / "data"
-    auth_file = work / "source.auth"
+    # The password lives only in a 0600 libpq pgpass file (deleted by the stop
+    # step); initdb gets a one-shot 0600 pwfile that is removed immediately.
+    pgpass_dir = work.parent / "pgpass"
+    pgpass_dir.mkdir(parents=True, exist_ok=True)
+    pgpass = pgpass_dir / "source.pgpass"
+    pwfile = work / "source" / "initdb.pw"
     port = args.port or free_port(range(5434, 5460))
     password = secrets.token_urlsafe(24)
-    keys.write_private_file(auth_file, password + "\n")
+    keys.write_private_file(pwfile, password + "\n")
+    keys.write_pgpass(pgpass, host="127.0.0.1", port=port, user="postgres",
+                      password=password, dbname="*")
 
     cluster = PgCluster(data, port=port, bin_dir=args.bin_dir,
                         log_path=work / "source" / "source.log",
                         password=password)
     started = time.time()
-    cluster.initdb(auth="scram-sha-256", pwfile=auth_file)
+    try:
+        cluster.initdb(auth="scram-sha-256", pwfile=pwfile)
+    finally:
+        keys.discard(pwfile)
     cluster.append_config([
         "listen_addresses = '127.0.0.1'",
         "port = " + str(port),
@@ -94,7 +104,8 @@ def main(argv=None) -> int:
     print("INITDB_SOURCE: " + relative(data))
     print("INITDB_MODE: fresh")
     print("PORT: " + str(port))
-    print("AUTH_FILE: " + relative(auth_file) + " (owner-only, value never logged)")
+    print("PGPASS_FILE: " + relative(pgpass) + " (0600 libpq pgpass, value never logged)")
+    print("INITDB_PWFILE_REMOVED: " + ("1" if not pwfile.exists() else "0"))
     print("SOURCE_PORT: " + str(port))
     print("SOURCE_DATA: " + relative(data))
     print("WAL_ARCHIVE: " + relative(archive))
@@ -127,7 +138,7 @@ def main(argv=None) -> int:
     print("BOOTSTRAP_SECONDS: " + str(round(time.time() - started, 3)))
     print("SOURCE_STATUS: started")
     info = {"port": port, "initdb": True,
-            "initdb_source": relative(data), "auth_file": relative(auth_file),
+            "initdb_source": relative(data), "pgpass": relative(pgpass),
             "work": relative(work), "archive": relative(archive),
             "db": "restore_drill_test_source", "rows": total,
             "server": cluster.version, "started_at": utc(now)}

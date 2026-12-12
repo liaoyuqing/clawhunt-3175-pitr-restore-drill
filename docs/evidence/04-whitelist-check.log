@@ -1,11 +1,11 @@
 $ python ops/restore/whitelist_check.py --file docs/evidence/whitelist.json
 
 WHITELIST: OK
-INSTANCE: drill-034413
+INSTANCE: drill-041950
 POLICY: bastion-only
 ALLOWED_CIDRS: 10.20.5.0/24
 INGRESS_RULES: 1
 RESULT: bastion-only whitelist verified
 
-ELAPSED_SECONDS=0.127
+ELAPSED_SECONDS=0.145
 EXIT=0
