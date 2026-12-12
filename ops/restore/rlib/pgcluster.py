@@ -287,6 +287,36 @@ class PgCluster:
         raise BackendError("cluster on port " + str(self.port)
                            + " did not finish recovery within " + str(timeout) + "s")
 
+    def wait_paused(self, *, timeout: int = 300) -> float:
+        """Wait until WAL replay is paused at the recovery target.
+
+        The native drill deliberately uses recovery_target_action=pause
+        instead of promoting. That leaves the restored cluster in archive
+        recovery, where PostgreSQL itself rejects writes (not merely a
+        session GUC). The server accepts read-only SQL while paused, so the
+        evidence can query pg_is_in_recovery() and attempt a write.
+        """
+        started = time.monotonic()
+        deadline = started + timeout
+        last = "?"
+        while time.monotonic() < deadline:
+            try:
+                last = self.scalar(
+                    "SELECT pg_is_in_recovery() AND pg_is_wal_replay_paused()")
+            except BackendError:
+                last = "?"
+                if not self.is_running():
+                    tail = _sanitize(self.log_path.read_text(
+                        encoding="utf-8", errors="replace")[-400:]) if self.log_path.exists() else ""
+                    raise BackendError("cluster on port " + str(self.port)
+                                       + " stopped during recovery: " + tail)
+            if last in ("t", "true"):
+                return round(time.monotonic() - started, 3)
+            time.sleep(0.5)
+        raise BackendError("cluster on port " + str(self.port)
+                           + " did not pause at the recovery target within "
+                           + str(timeout) + "s (last=" + str(last) + ")")
+
     def switch_wal(self, *, dbname: str = "postgres") -> str:
         return self.scalar("SELECT pg_switch_wal()", dbname=dbname)
 

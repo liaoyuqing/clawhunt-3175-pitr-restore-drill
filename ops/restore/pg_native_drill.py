@@ -347,10 +347,8 @@ def main(argv=None) -> int:
         "--state-dir", state_arg, "--backup-dir", backups_arg,
     ])
     runner.run("27-pg-break.log", [
-        "ops/restore/drill_break.py", "--instance", instance,
-        "--backend", "postgres", "--table", "audit_events",
-        "--mode", "delete-row", "--state-dir", state_arg,
-        "--backup-dir", backups_arg,
+        "ops/restore/drill_break.py", "--snapshot", work_arg + "/snapshot.json",
+        "--snapshot-only", "--table", "audit_events", "--mode", "delete-row",
     ])
     runner.run("28-pg-verify-fail.log", [
         "ops/restore/verify_restore.py", "--snapshot", work_arg + "/snapshot.json",

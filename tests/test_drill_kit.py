@@ -1051,8 +1051,8 @@ def test_offline_cloud_cli_runs_the_whole_restore_chain(tmp_path):
     assert proc.stdout.rstrip().endswith("EXIT=0")
 
 
-def test_native_recovery_config_is_relative_and_promotes(tmp_path):
-    """restore_command is relative to the data dir (ASCII) and promotes."""
+def test_native_recovery_config_is_relative_and_pauses(tmp_path):
+    """restore_command is relative to the data dir (ASCII) and pauses."""
     from rlib.providers.local_pg import LocalPgProvider
     settings = load_settings(env="test", backend="postgres")
     provider = LocalPgProvider(settings)
@@ -1068,7 +1068,7 @@ def test_native_recovery_config_is_relative_and_promotes(tmp_path):
     assert "\\\\" in text  # doubled separators survive the config parser
     assert "%f" in text
     assert "recovery_target_time = '" in text
-    assert "recovery_target_action = 'promote'" in text
+    assert "recovery_target_action = 'pause'" in text
     assert (data / "recovery.signal").exists()
     from rlib.pgcluster import restore_command
     command = restore_command(str(archive), data)
@@ -1353,3 +1353,24 @@ def test_native_drill_refuses_missing_pg_without_silent_fallback(tmp_path):
     assert "NATIVE_PG_PREFLIGHT: FAIL" in proc.stdout
     assert "QUICKSTART" not in proc.stdout
     assert (work / "wal").is_dir()
+
+
+def test_drill_break_snapshot_only_changes_expected_not_instance(tmp_path):
+    """The negative path edits the expected snapshot because the instance is paused."""
+    snapshot = tmp_path / "snapshot.json"
+    snapshot.write_text(json.dumps({
+        "snapshot_version": 1,
+        "snapshot_id": "readonly-break",
+        "tables": {"audit_events": {"row_count": 1200, "head_hash": "sha256:0"}},
+    }), encoding="utf-8")
+    proc = subprocess.run(
+        [sys.executable, "ops/restore/drill_break.py", "--snapshot", str(snapshot),
+         "--snapshot-only", "--table", "audit_events", "--mode", "delete-row"],
+        cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8",
+        errors="replace", timeout=60)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "SNAPSHOT_MUTATED: 1" in proc.stdout
+    assert "ROWS_BEFORE: 1200" in proc.stdout
+    assert "ROWS_AFTER: 1199" in proc.stdout
+    data = json.loads(snapshot.read_text(encoding="utf-8"))
+    assert data["tables"]["audit_events"]["row_count"] == 1199

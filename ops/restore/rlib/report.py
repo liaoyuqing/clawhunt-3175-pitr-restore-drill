@@ -18,6 +18,17 @@ def machine_lines(report: dict) -> list:
     lines = [
         "VERDICT: " + str(report.get("verdict")),
         "READONLY: " + ("1" if report.get("readonly", True) else "0"),
+    ]
+    probe = report.get("readonly_probe") or {}
+    if probe:
+        lines += [
+            "READONLY_ENFORCED_BY: " + str(probe.get("enforced_by", "-")),
+            "PG_IS_IN_RECOVERY: " + str(probe.get("in_recovery", "-")),
+            "WRITE_ATTEMPT: " + str(probe.get("attempt", "-")),
+            "WRITE_REJECTED: " + str(probe.get("rejected", "-")),
+            "READONLY_ASSERT: " + str(probe.get("assert", "-")),
+        ]
+    lines += [
         "TABLES_CHECKED: " + str(summary.get("tables", 0)),
         "TABLES_PASSED: " + str(summary.get("passed", 0)),
         "TABLES_FAILED: " + str(summary.get("failed", 0)),

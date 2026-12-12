@@ -248,7 +248,7 @@ class LocalPgProvider(Provider):
 
         ``base.Provider.create`` calls this instead of the generic replay, so
         the drill target is a real second PostgreSQL cluster: new data
-        directory, new port, recovery_target_time, promote.
+        directory, new port, recovery_target_time, and archive-recovery pause.
 
         The bastion-only pg_hba.conf is written **before the server starts**
         and the generated text is gated first; after startup the running server
@@ -290,13 +290,15 @@ class LocalPgProvider(Provider):
                             password=self.settings.pg.get("password", ""))
         start_seconds = cluster.start(timeout=300)
         # pg_ctl -w returns as soon as hot_standby accepts connections, which
-        # can be before WAL replay reaches the target; wait for promotion so
-        # the reported replay time covers the whole recovery.
-        promote_seconds = cluster.wait_promoted(timeout=300)
-        replay_seconds = round(start_seconds + promote_seconds, 3)
+        # can be before WAL replay reaches the target; wait for the configured
+        # recovery_target_action=pause so the reported replay time covers the
+        # whole recovery. A paused archive-recovery cluster is physically
+        # read-only: writes are rejected by PostgreSQL, not by a session GUC.
+        pause_seconds = cluster.wait_paused(timeout=300)
+        replay_seconds = round(start_seconds + pause_seconds, 3)
         in_recovery = cluster.scalar("SELECT pg_is_in_recovery()")
-        if in_recovery not in ("f", "false"):
-            raise BackendError("recovery did not promote (pg_is_in_recovery="
+        if in_recovery not in ("t", "true"):
+            raise BackendError("recovery is not paused in archive recovery (pg_is_in_recovery="
                                + str(in_recovery) + "); see recovery.log")
         dbname = manifest.source_db or self.source_db_name("source")
         try:
@@ -316,10 +318,12 @@ class LocalPgProvider(Provider):
             "target_time": iso_utc(target),
             "copy_seconds": copy_seconds,
             "start_seconds": start_seconds,
-            "promote_wait_seconds": promote_seconds,
+            "promote_wait_seconds": 0.0,
+            "pause_seconds": pause_seconds,
             "replay_seconds": replay_seconds,
             "total_seconds": round(copy_seconds + replay_seconds, 3),
-            "in_recovery_after_start": False,
+            "readonly_mode": "archive recovery pause",
+            "in_recovery_after_start": True,
             "recovered_at": iso_utc(datetime.now(timezone.utc)),
             "server_version": cluster.version,
             "recovery_log": "recovery.log",
@@ -355,7 +359,7 @@ class LocalPgProvider(Provider):
             "archive_mode = off",
             "restore_command = '" + command + "'",
             "recovery_target_time = '" + stamp + "'",
-            "recovery_target_action = 'promote'",
+            "recovery_target_action = 'pause'",
             "recovery_target_timeline = 'latest'",
             "hot_standby = 'on'",
         ]

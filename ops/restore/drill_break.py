@@ -12,6 +12,7 @@ and name the table. Every mode touches a different check:
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -30,9 +31,14 @@ def build_parser() -> argparse.ArgumentParser:
         prog="drill_break.py",
         description="simulate human error on a restored instance (negative drill)",
     )
-    parser.add_argument("--instance", required=True)
+    parser.add_argument("--instance", default="")
     parser.add_argument("--table", default="audit_events")
     parser.add_argument("--mode", required=True, choices=list(MODES))
+    parser.add_argument("--snapshot", default=None,
+                        help="snapshot JSON; required with --snapshot-only")
+    parser.add_argument("--snapshot-only", action="store_true",
+                        help="mutate the expected snapshot instead of the"
+                             " physically read-only restored instance")
     parser.add_argument("--column", default=None,
                         help="column to overwrite for tamper-head (default: first editable)")
     parser.add_argument("--tables", default=None)
@@ -43,10 +49,35 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
+    if args.snapshot_only:
+        if not args.snapshot:
+            raise SystemExit("--snapshot is required with --snapshot-only")
+        path = Path(args.snapshot)
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        entry = (payload.get("tables") or {}).get(args.table)
+        if entry is None:
+            raise SystemExit("table not found in snapshot: " + args.table)
+        before = int(entry.get("row_count") or 0)
+        entry["row_count"] = max(0, before - 1)
+        entry["broken_by"] = "drill_break.py --snapshot-only"
+        path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        print("BREAK_MODE: " + args.mode)
+        print("BREAK_TARGET: snapshot")
+        print("BREAK_SNAPSHOT: " + str(path))
+        print("BREAK_TABLE: " + args.table)
+        print("ROWS_BEFORE: " + str(before))
+        print("ROWS_AFTER: " + str(entry["row_count"]))
+        print("BREAK_DETAIL: removed one expected row from the snapshot;"
+              " the restored instance is untouched")
+        print("SNAPSHOT_MUTATED: 1")
+        print("NEXT: run verify_restore.py; it must exit 1 and name this table")
+        return 0
     settings = cli.settings_from(args)
     tables_cfg = load_tables(args.tables or None)
     spec = tables_cfg.get(args.table)
     provider = get_provider(settings, settings.backend)
+    if not args.instance:
+        raise SystemExit("--instance is required unless --snapshot-only is used")
     if not provider.exists(args.instance):
         raise SystemExit("instance not found: " + args.instance)
     adapter = provider.adapter(args.instance, readonly=False)

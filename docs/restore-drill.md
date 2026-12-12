@@ -46,7 +46,7 @@
 | 3 | **正式恢复**到新临时实例（启动前自动写 `pg_hba.conf` 并自检） | `bash ops/restore/pitr_restore.sh --env test --bastion-cidr <BASTION_CIDR> --target-time <TARGET> --new-instance-name <DRILL> --whitelist-out docs/evidence/whitelist.json --json docs/evidence/pitr-summary.json` | 1–3 分钟（随数据量） | 0.336 秒（SQLite 样例；端到端 0.508 秒） |
 | 4 | 复核白名单仍只有堡垒机网段（实例启动后由服务端报告） | `python ops/restore/whitelist_check.py --file var/restore/instances/<DRILL>/whitelist.json` | < 1 秒 | 0.108 秒 |
 | 5 | 一致性校验（PASS 判据） | `python ops/restore/verify_restore.py --snapshot var/drill/snapshot.json --instance <DRILL> --out-json docs/evidence/verify-pass.json --out-md docs/evidence/verify-pass.md` | 1–5 分钟 | 0.326 秒 |
-| 6 | 负向演示：删 1 行 | `python ops/restore/drill_break.py --instance <DRILL> --table audit_events --mode delete-row` | < 1 秒 | 0.127 秒 |
+| 6 | 负向演示：从快照期望删 1 行 | `python ops/restore/drill_break.py --snapshot <work>/snapshot.json --snapshot-only --table audit_events --mode delete-row` | < 1 秒 | 0.172 秒 |
 | 7 | 校验必须 FAIL 并指出表名 | `python ops/restore/verify_restore.py --snapshot var/drill/snapshot.json --instance <DRILL> --out-json docs/evidence/verify-fail.json` | 1–5 分钟 | 0.127 秒 |
 | 8 | 逻辑恢复抽检（可选） | `bash ops/restore/logical_restore.sh --env test --date <YYYY-MM-DD> --new-instance-name <DRILL>-logical --key-file "$USERPROFILE/drill-secrets/dump.key"` | 1–5 分钟 | 0.143 秒 |
 | 9 | 删除临时实例 | `bash ops/restore/delete_instance.sh --instance <DRILL>` | < 1 秒 | 0.097 秒 |
@@ -77,8 +77,9 @@ host    all all <BASTION_CIDR>         scram-sha-256
 
 PostgreSQL 后端是**原生物理 PITR**：`base_backup.py` 用 `pg_basebackup -X stream` 拍源集群，
 恢复时把基础备份复制到新的 data 目录，写 `restore_command`（从归档目录取 WAL）、
-`recovery_target_time`、`recovery_target_action = promote` 后启动；服务器回放到目标时间点、
-promote、再接受校验连接。源集群只被读取，恢复全程在另一个 data 目录和端口上进行。
+`recovery_target_time`、`recovery_target_action = pause` 后启动；服务器回放到目标时间点后
+**暂停在 archive recovery**，`pg_is_in_recovery()=t`，写由 PostgreSQL 本身拒绝，再接受
+只读校验连接。源集群只被读取，恢复全程在另一个 data 目录和端口上进行。
 
 SQLite 后端没有 WAL，仍用「基础备份 + 变更日志回放」物化实例（`rlib/replay.py`），
 只用于无 PostgreSQL 环境的离线复跑；正文与记录都以 PostgreSQL 16 原生演练为主证据。
@@ -126,8 +127,8 @@ python ops/restore/pg_native_drill.py
 - **计时终点**：步骤 5 输出 `VERDICT: PASS`。
 - **判据**：终点 − 起点 ≤ 2 小时。超时视为演练不通过，需写复盘。
 - 参考量级（2026-12-12 实测，详见 `docs/evidence/drill-record.md`）：
-  **恢复动作** `copy_seconds` 1.969 + `start_seconds` 2.109 + `promote_wait_seconds` 0.172
-  = `total_seconds` 4.25 秒（`replay_seconds` 2.281 = 2.109 + 0.172，不重复计入）；
+  **恢复动作** `copy_seconds` + `start_seconds` + `pause_seconds` = `total_seconds`
+  （`replay_seconds` 已包含 start+pause，不重复计入；旧字段 `promote_wait_seconds` 保留为 0）；
   **恢复进程端到端** `duration_seconds` 5.909 = 4.25 + 1.659 的 provider/进程开销，
   24 号外层 6.283 = 5.909 + 0.374 包装开销；**整轮编排墙钟** 10 步合计 28.275 秒
   （另含约 1.5 秒进程/包装开销，实测 29.81 秒）。三个口径不是同一量级，不能相加：
@@ -144,7 +145,7 @@ python ops/restore/pg_native_drill.py
 | 审批与变更窗口确认 | 10 分钟 |
 | 备份从备份库取回/校验 | 15 分钟 |
 | 目标实例与网络准备 | 20 分钟 |
-| 恢复回放（含启动/promote） | 10 分钟 |
+| 恢复回放（含启动/pause） | 10 分钟 |
 | 一致性校验 | 10 分钟 |
 | DNS/连接切换 | 5 分钟 |
 | 业务验收 | 10 分钟 |
@@ -171,11 +172,13 @@ python ops/restore/pg_native_drill.py
 
 退出码即判据：0 = PASS，1 = FAIL。脚本化场景直接看退出码。
 
-**连接只读**：`verify_restore.py` 默认建只读会话（PostgreSQL 用
-`options=-c default_transaction_read_only=on`，SQLite 用 `mode=ro`），只发 SELECT 与只读
-`PRAGMA`；需要写时必须显式 `--allow-write`，默认禁用。只读会话下任何
-`INSERT/UPDATE/DELETE` 都被服务端拒绝（`ReadOnlySqlTransaction`），文本报告首行为
-`READONLY: 1`。实测见 `docs/evidence/79-readonly-verify.log`。
+**连接只读（物理强制）**：物理 PITR 的实例停在 archive recovery（`recovery_target_action=pause`），
+`verify_restore.py` 先断言 `pg_is_in_recovery()=t`，再真实尝试
+`INSERT INTO audit_events ...`，打印被 PostgreSQL 拒绝的原文
+（`cannot execute INSERT in a read-only transaction`）；文本报告含
+`READONLY_ENFORCED_BY: archive recovery pause`、`READONLY_ASSERT: PASS`。
+SQLite 用 `mode=ro`，PG 会话另加 `options=-c default_transaction_read_only=on` 作纵深防御；
+需要写时必须显式 `--allow-write`。实测见 26/28 号与 `docs/evidence/79-readonly-verify.log`。
 
 ## 6. 失败处理
 
@@ -214,7 +217,7 @@ cloud 后端（underlying=postgres）先停数据面实例、删实例目录，�
 
 模板必填字段：演练日期、环境、执行人、目标时间点、源实例名 / 新实例名、基础备份 ID、恢复耗时分解、校验结果（PASS/FAIL）、不一致表名、发现的问题、后续动作、审批人、签字。
 
-恢复耗时分解必须来自 `pg-pitr-summary.json` 的 `recovery.*`：`copy_seconds` + `start_seconds` + `promote_wait_seconds` = `total_seconds`；`duration_seconds` 与 24 号外层 `ELAPSED_SECONDS` 是两个更大的口径，不可混加（见 §4.1）。
+恢复耗时分解必须来自 `pg-pitr-summary.json` 的 `recovery.*`：`copy_seconds` + `start_seconds` + `pause_seconds` = `total_seconds`；`duration_seconds` 与 24 号外层 `ELAPSED_SECONDS` 是两个更大的口径，不可混加（见 §4.1）。
 
 ## 9. 留档
 
@@ -308,7 +311,13 @@ python scripts/capture_live_whitelist.py --instance <DRILL> \
 
 默认入口在创建实例时把 `--bastion-cidr` 放进 API 请求，响应里的
 `security_group` 直接写进 `whitelist.json`（`security_group_source: cloud API response`），
-不是本地手写；实例内 `pg_hba` 只作主机层纵深防御。校验三件套：
+不是本地手写；实例内 `pg_hba` 只作主机层纵深防御。
+
+**语义（两层，缺一不可）**：①云安全组只有一条 ingress
+`{cidr: 堡垒机网段, proto: tcp, port: 5432}`，egress 空，没有任何 `0.0.0.0/0`；
+API 响应同时记录 `publicly_accessible: false`、`public_ip: null`，实例没有公网入口。
+②实例内 `pg_hba.conf` 的 host 规则只有堡垒机网段一条（其余是本地 socket 与回环）。
+“白名单只含堡垒机网段”指**唯一放行来源**，不是“不监听端口”；5432 只经堡垒机可达。校验三件套：
 
 ```bash
 python scripts/cloud_sg_check.py --api docs/evidence/cloud-api.json \

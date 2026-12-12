@@ -57,7 +57,7 @@ ops/restore/
   delete_instance.sh    # 入口：删除临时实例
   snapshot_source.py    # 演练前拍源实例快照
   whitelist_check.py    # 断言白名单只含堡垒机网段
-  drill_break.py        # 演练用：故意破坏数据，验证 FAIL 路径
+  drill_break.py        # 演练用：从快照期望删 1 行（不动只读实例），验证 FAIL 路径
   make_demo_data.py     # 生成虚构数据集 / 基础备份 / 变更日志 / 源实例
   tables.yml            # 参与比对的目标表与主键、时间列、哈希行数
   rlib/                 # 全部逻辑（provider 层、回放、快照、报告、加密、文件清理）
@@ -100,9 +100,10 @@ provider 层把「云控制面」与「数据面」分开，同一套校验逻�
 
 **恢复机制（照实写）**：`postgres` 后端走**原生物理 PITR**——`pg_basebackup -X stream` 拍源集群，
 把副本放进新 data 目录，写 `restore_command`（从 `RESTORE_PG_ARCHIVE_DIR` 取归档 WAL）、
-`recovery_target_time`、`recovery_target_action = promote` 后在新端口启动；服务器回放到目标
-时间点、promote，再接受一致性校验。源集群只读不写。实现见 `rlib/providers/local_pg.py` 的
-`_provision()` 与 `rlib/pgcluster.py`。
+`recovery_target_time`、`recovery_target_action = pause` 后在新端口启动；服务器回放到目标
+时间点后**暂停在 archive recovery**（`pg_is_in_recovery()=t`，写由 PostgreSQL 本身拒绝），
+再做一致性校验。源集群只读不写。实现见 `rlib/providers/local_pg.py` 的 `_provision()`
+与 `rlib/pgcluster.py`。
 
 `sqlite` 后端没有 WAL，仍用「基础备份 + 变更日志回放」（`rlib/replay.py` 的 `materialize()`），
 只用于无 PostgreSQL 环境的离线复跑；云后端仍是控制面契约，见「诚实声明」。
@@ -112,12 +113,12 @@ provider 层把「云控制面」与「数据面」分开，同一套校验逻�
 ## WAL 级 PITR（`postgres` 后端已启用）
 
 `postgres` 后端已实跑物理 WAL 恢复：`Provider.supports_wal_recovery()` 返回 `True`，
-`manifest_kind()` 为 `pg_basebackup`，`create()` 通过 `_provision()` 复制基础备份并等待 promote。
+`manifest_kind()` 为 `pg_basebackup`，`create()` 通过 `_provision()` 复制基础备份并等待 recovery pause。
 下表保留云后端仍待接入的改动面：
 
 | 位置 | 现在做什么 | 换成 WAL 恢复时改成 |
 | --- | --- | --- |
-| `ops/restore/rlib/providers/local_pg.py` `_provision()` | 复制基础备份、写 `restore_command`/`recovery_target_time`、promote（已启用） | 云后端换成托管服务的按时间点恢复接口 |
+| `ops/restore/rlib/providers/local_pg.py` `_provision()` | 复制基础备份、写 `restore_command`/`recovery_target_time`、pause（已启用，实例物理只读） | 云后端换成托管服务的按时间点恢复接口 |
 | `ops/restore/rlib/providers/base.py` `create()` | 物理备份走 `_provision()`，逻辑后端仍 `materialize()` | 云后端返回托管恢复结果，跳过本地 `materialize()` |
 | `ops/restore/rlib/providers/base.py` `supports_wal_recovery()` | `postgres` 返回 `True`，默认 `False` | 云后端同样返回 `True`，记录写「WAL 恢复」 |
 | `ops/restore/rlib/providers/cloud_stub.py` `_create_backend()` | 记录 `rds:RestoreDBInstanceToPointInTime` 请求/响应、安全组与 endpoint；underlying=postgres 时同时拉起真实数据面 | 换成厂商 SDK 的按时间点恢复调用 |
@@ -148,6 +149,8 @@ data 目录并退出 3，实例不会起来。生成的 `pg_hba.conf`/`postgresq
 * 默认入口已经改成云 API：`pitr_restore.sh --env test ...` 走
   `ops/restore/rlib/providers/cloud_stub.py` 的控制面接口桩，本环境没有云账号凭证，
   所以没有云控制台截图；控制面契约、真实数据面与安全组回读见证据 83–87。
+  API 响应同时记录 `publicly_accessible: false`、`public_ip: null`；安全组只有堡垒机网段
+  `tcp/5432` 一条 ingress、egress 空，“只含堡垒机网段”是唯一放行来源，不是不监听端口。
 * `RESTORE_CLOUD_UNDERLYING=postgres` 时，接口桩在 `_create_backend()` 里调用同一个
   `LocalPgProvider._provision()` 拉起真实 PG16 实例并回放 WAL；生产只替换
   `cloud_stub` 的 `_create_backend`/`_delete_backend`/`delete_command` 三处为厂商 SDK，
@@ -227,7 +230,7 @@ python ops/restore/pg_native_drill.py   # ③ 有 PG16 二进制的机器：自�
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志与截图
 # 可选：额外在可达的 PostgreSQL 上复跑（设置 RESTORE_PG_*），并在本机归档机上产真 -Fc：
 # RESTORE_FC_PG_PORT=55433 python scripts/run_evidence.py
-python -m pytest tests -ra              # 62 个用例，61 passed + 1 skipped（带 RESTORE_PG_*）
+python -m pytest tests -ra              # 63 个用例，62 passed + 1 skipped（带 RESTORE_PG_*）
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →

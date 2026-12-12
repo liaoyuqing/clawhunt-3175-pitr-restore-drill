@@ -62,13 +62,13 @@ class FakeCluster:
         self.calls.append("start")
         return 0.125
 
-    def wait_promoted(self, *, timeout: int = 300) -> float:
-        self.calls.append("wait_promoted")
+    def wait_paused(self, *, timeout: int = 300) -> float:
+        self.calls.append("wait_paused")
         return 0.375
 
     def scalar(self, sql: str, *, dbname: str = "postgres") -> str:
         self.calls.append("scalar:" + sql)
-        return "f"
+        return "t"
 
     def stop(self) -> None:
         self.calls.append("stop")
@@ -221,9 +221,9 @@ def main() -> int:
               str(meta.get("base_backup")))
         check("META_MODE_PHYSICAL", meta.get("mode") == "physical",
               str(meta.get("mode")))
-        check("PROMOTE_RECORDED",
-              meta.get("recovery", {}).get("in_recovery_after_start") is False,
-              "pg_is_in_recovery returned f")
+        check("PAUSE_RECORDED",
+              meta.get("recovery", {}).get("in_recovery_after_start") is True,
+              "pg_is_in_recovery returned t (archive recovery pause)")
         check("TARGET_TIME_UTC",
               meta.get("target_time") == "2026-12-11T21:29:13Z",
               str(meta.get("target_time")))
@@ -242,9 +242,9 @@ def main() -> int:
         check("RECOVERY_TARGET_TIME_UTC",
               "recovery_target_time = '2026-12-11 21:29:13.203101+00'" in auto_conf,
               "Beijing +08:00 converted to UTC")
-        check("RECOVERY_TARGET_ACTION_PROMOTE",
-              "recovery_target_action = 'promote'" in auto_conf,
-              "promote action")
+        check("RECOVERY_TARGET_ACTION_PAUSE",
+              "recovery_target_action = 'pause'" in auto_conf,
+              "pause action keeps the instance physically read-only")
         check("RECOVERY_TARGET_TIMELINE",
               "recovery_target_timeline = 'latest'" in auto_conf,
               "latest timeline")
@@ -341,6 +341,19 @@ def main() -> int:
         class FakeAdapter:
             name = "postgres"
 
+            def query(self, sql: str, params=()):
+                verify_calls.append("query:" + sql)
+                if "pg_is_in_recovery" in sql:
+                    return [(True,)]
+                return []
+
+            def execute(self, sql: str, params=()):
+                verify_calls.append("execute:" + sql.split()[0])
+                if sql.strip().upper().startswith("INSERT"):
+                    raise RuntimeError(
+                        "cannot execute INSERT in a read-only transaction")
+                return None
+
             def close(self) -> None:
                 verify_calls.append("close")
 
@@ -384,6 +397,10 @@ def main() -> int:
         check("VERIFY_VERDICT_PASS",
               "VERDICT: PASS" in verify_out.getvalue(),
               "consistent snapshot accepted")
+        check("VERIFY_READONLY_PROBE",
+              "PG_IS_IN_RECOVERY: t" in verify_out.getvalue()
+              and "READONLY_ASSERT: PASS" in verify_out.getvalue(),
+              "physical read-only probe ran before the snapshot")
 
         elapsed = round(time.time() - started, 3)
         print("OFFLINE_PITR_SELFTEST: " + ("PASS" if FAIL_COUNT == 0 else "FAIL"))
