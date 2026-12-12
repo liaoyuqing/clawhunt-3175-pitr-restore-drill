@@ -510,48 +510,44 @@ class _PlaintextProvider:
                 "password": "p", "dbname": dbname}
 
 
-def test_logical_restore_temp_plaintext_is_owner_only_and_removed(
+def test_logical_restore_streams_to_pg_restore_without_plaintext_file(
         monkeypatch, capsys):
-    """The decrypted dump may only exist under var/drill/tmp, 0600, briefly."""
+    """No decrypted .dump may ever exist on disk, on success or failure."""
     import types
+    repo = Path(__file__).resolve().parents[1]
+    tmpdir = repo / "var" / "drill" / "tmp"
     seen = {}
-    real_run = logical_restore.subprocess.run
 
     def fake_run(cmd, **kwargs):
-        if cmd[0] == "icacls":
-            return real_run(cmd, **kwargs)
-        path = Path(cmd[-1])
-        seen["path"] = path
-        assert path.exists()
-        assert path.parent == folder == logical_restore.TEMP_PLAINTEXT_DIR
-        assert "var" in path.parts and path.parent.name == "tmp"
-        assert keys.permissions(path)["owner_only"] is True
+        assert "input" in kwargs, "pg_restore must read the archive from stdin"
+        assert not any(str(part).endswith(".dump") for part in cmd)
+        assert kwargs["input"] == custom_archive()
+        if tmpdir.exists():
+            assert not list(tmpdir.rglob("*.dump"))
+        seen["input"] = kwargs["input"]
         return types.SimpleNamespace(returncode=0, stderr=b"")
 
-    folder = logical_restore.plaintext_dir()
     monkeypatch.setattr(logical_restore.pgbin, "find_tool",
                         lambda name: "pg_restore")
     monkeypatch.setattr(logical_restore.subprocess, "run", fake_run)
     logical_restore.import_custom(_PlaintextProvider(), "drill-plain",
                                   custom_archive())
     out = capsys.readouterr().out
-    assert "TEMP_PLAINTEXT_PATH: var" in out
-    assert "TEMP_PLAINTEXT_AFTER_EXIT 0" in out
-    assert not seen["path"].exists()
+    assert "TEMP_PLAINTEXT_ON_DISK 0" in out
+    assert "RESTORE_INPUT: stream(pg_restore stdin)" in out
+    assert "TEMP_PLAINTEXT_PATH" not in out
+    assert seen["input"] == custom_archive()
+    assert not tmpdir.exists() or not any(tmpdir.iterdir())
 
     def failing_run(cmd, **kwargs):
-        if cmd[0] == "icacls":
-            return real_run(cmd, **kwargs)
-        seen["failed"] = Path(cmd[-1])
+        assert "input" in kwargs
         return types.SimpleNamespace(returncode=1, stderr=b"boom")
 
     monkeypatch.setattr(logical_restore.subprocess, "run", failing_run)
     with pytest.raises(BackendError):
         logical_restore.import_custom(_PlaintextProvider(), "drill-plain",
                                       custom_archive())
-    out = capsys.readouterr().out
-    assert "TEMP_PLAINTEXT_AFTER_EXIT 0" in out
-    assert not seen["failed"].exists()
+    assert not tmpdir.exists() or not any(tmpdir.iterdir())
 
 
 # -- 8. dump container and passphrase handling ---------------------------

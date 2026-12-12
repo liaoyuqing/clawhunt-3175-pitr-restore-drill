@@ -3,16 +3,25 @@
 #
 # Default path: call the managed-service restore API.
 #
+#   bash ops/restore/pitr_restore.sh --help
+#
+# usage: pitr_restore.sh --env {test,staging,prod} --target-time <ISO8601 +08:00>
+#        --new-instance-name <name> --bastion-cidr <cidr>
+#        [--backend cloud|local] [--whitelist-out FILE] [--cloud-endpoint URL]
+#        [--allow-simulated] [--dry-run] [--json FILE]
+#
+# --backend cloud is the default (test/prod): the control plane creates a new
+# temporary instance; pass --backend local to restore directly on this host.
+# A real PG16 data plane behind the stub needs RESTORE_CLOUD_UNDERLYING=postgres.
+#
 #   export RESTORE_CLOUD_ENDPOINT=https://...   # vendor endpoint
 #   export RESTORE_CLOUD_UNDERLYING=postgres   # real PG16 data plane behind the API
 #   bash ops/restore/pitr_restore.sh \
-#        --env test --allow-simulated \
+#        --env test --backend cloud --allow-simulated \
 #        --target-time 2026-12-11T20:00:00+08:00 \
 #        --new-instance-name drill-2026-12-11 \
 #        --bastion-cidr 10.20.5.0/24 \
 #        --json docs/evidence/dry-run.json --dry-run
-#
-# --backend local restores directly on this host (the old postgres path).
 #
 # The shell layer only locates a Python interpreter; every argument is
 # validated inside pitr_restore.py so the tests and the operator share one

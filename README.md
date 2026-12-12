@@ -188,9 +188,9 @@ RESTORE_KEK_FILE=%USERPROFILE%/drill-secrets/kek.key  # 本地 KEK 必须显式�
 
 - `postgres` 后端的内层是标准 `pg_dump --format=custom`（-Fc）归档（明文以 `PGDMP` 开头），
   由 `make_demo_data.py --emit-dump --dump-format custom` 直接调 `pg_dump` 产出；
-- 恢复时 `logical_restore.py` 解密后把字节原样写到 gitignored `var/drill/tmp/` 下 0600
-  临时文件交给 `pg_restore`，不重新编码；`finally` 覆盖成功/失败/异常/Ctrl-C，删后断言
-  不存在并输出 `TEMP_PLAINTEXT_AFTER_EXIT 0`；威胁模型只防其他本机用户；
+- 恢复时 `logical_restore.py` 解密后把字节原样流式写入 `pg_restore` 的 stdin
+  （`subprocess.Popen(..., stdin=PIPE)`），全程不生成 `.dump`/明文临时文件，强杀也不留
+  明文；结束断言 `var/drill/tmp` 不存在或为空，输出 `TEMP_PLAINTEXT_ON_DISK 0`；威胁模型只防其他本机用户；
 - `sqlite` 后端的内层是数据库文件本身，`sql` 后端的内层是 `INSERT` 语句。
 
 ```bash

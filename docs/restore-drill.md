@@ -360,10 +360,10 @@ key_id(n) + wrapped_len(4) + wrapped_dek(m) + nonce(12) + AES-256-GCM 密文与 
 
 - `postgres` 后端的内层是标准 `pg_dump --format=custom`（-Fc）归档，明文以 `PGDMP` 开头，
   由 `make_demo_data.py --emit-dump --dump-format custom` 直接调 `pg_dump` 产出；
-- 恢复时 `logical_restore.py` 解密后把字节**原样**写到 gitignored `var/drill/tmp/` 下
-  0600 临时文件（窗口仅一次 `pg_restore`，不落系统共享临时目录）交给 `pg_restore`，
-  不重新编码、不转成 SQL；`finally` 覆盖成功/失败/异常/Ctrl-C，删后断言不存在并输出
-  `TEMP_PLAINTEXT_AFTER_EXIT 0`（33 号日志）；威胁模型只防其他本机用户，不防同用户/管理员；
+- 恢复时 `logical_restore.py` 解密后把字节**原样流式**写入 `pg_restore` 的 stdin
+  （`subprocess.Popen(..., stdin=PIPE)`），**全程不生成 `.dump` 或任何明文临时文件**；
+  进程被强杀/挂死也不会留下已解密的字节；结束断言 `var/drill/tmp` 不存在或为空，输出
+  `TEMP_PLAINTEXT_ON_DISK 0` 与 `RESTORE_INPUT: stream(pg_restore stdin)`（33 号日志）；威胁模型只防其他本机用户，不防同用户/管理员；
 - `sqlite` 后端的内层是数据库文件本身，`sql` 后端的内层是 `INSERT` 语句，同一套信封。
 
 威胁模型：本地 KEK 文件只防**其他本机用户**读取，不能防同一用户被入侵、管理员权限

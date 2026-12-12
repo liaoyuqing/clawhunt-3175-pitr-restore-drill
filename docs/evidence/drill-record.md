@@ -204,7 +204,7 @@ FAIL 并点名 `audit_events`。日志见 `docs/evidence/03-pitr-restore.log`、
 | --- | --- |
 | 桶对象 | `var/drill/fc-backups/bucket/test/pg-dump-2026-12-12.dump.enc` |
 | 解封后格式 | pg_dump 自定义归档（PGDMP），见 32-fc-dump-container.log |
-| 恢复到的临时库 | fc-logical-073948（RSTOR4 信封，KEY_ID local:0675568c） |
+| 恢复到的临时库 | fc-logical-081038（RSTOR4 信封，KEY_ID local:647076a1） |
 | 恢复后校验 | PASS（8/8 张表通过） |
 
 `pg_restore --list` 的原始输出见 `docs/evidence/pg-restore-list.log`。

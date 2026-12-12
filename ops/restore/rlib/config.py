@@ -17,7 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_STATE_DIR = REPO_ROOT / "var" / "restore"
 DEFAULT_BACKUP_DIR = REPO_ROOT / "backups"
 
-BACKENDS = ("sqlite", "postgres", "local", "cloud")
+BACKENDS = ("cloud", "local", "postgres", "sqlite")
 ENVS = ("test", "staging", "prod")
 
 
