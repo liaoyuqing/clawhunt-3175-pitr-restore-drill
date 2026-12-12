@@ -165,12 +165,15 @@ class PgCluster:
         raise BackendError(what + " failed: " + tail)
 
     # -- lifecycle -------------------------------------------------------
-    def initdb(self, *, encoding: str = "UTF8") -> None:
+    def initdb(self, *, encoding: str = "UTF8", auth: str = "trust",
+               pwfile=None) -> None:
         self.data_dir.parent.mkdir(parents=True, exist_ok=True)
         if (self.data_dir / "PG_VERSION").exists():
             return
         args = [self.tool("initdb"), "-D", str(self.data_dir),
-                "-U", self.user, "-A", "trust", "-E", encoding, "--no-locale"]
+                "-U", self.user, "-A", auth, "-E", encoding, "--no-locale"]
+        if pwfile is not None:
+            args += ["--pwfile", str(pwfile)]
         proc = self._run(args, timeout=300)
         if proc.returncode != 0:
             self._fail("initdb", proc)

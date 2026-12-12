@@ -1,16 +1,16 @@
 $ python ops/restore/snapshot_source.py --instance source --backend postgres --out var/drill/fc-snapshot.json --state-dir var/drill/fc-state --backup-dir var/drill/fc-backups
 
 SNAPSHOT_WRITTEN: var/drill/fc-snapshot.json
-SNAPSHOT_ID: bfb076b847ab4a64
-SNAPSHOT_CAPTURED_AT: 2026-12-11T23:46:07Z
-TABLE orgs rows=6 max_updated_at=2026-11-09T19:00:00Z head_hash=sha256:5998da3e375fa3db
-TABLE sites rows=8 max_updated_at=2026-11-19T21:00:00Z head_hash=sha256:f8bc62ac8c52b48f
-TABLE members rows=52 max_updated_at=2026-12-11T23:06:28Z head_hash=sha256:91e700aa57b62874
-TABLE resources rows=25 max_updated_at=2026-12-11T22:51:23Z head_hash=sha256:b3103bd385ef60a0
-TABLE deals rows=30 max_updated_at=2026-12-11T21:09:48Z head_hash=sha256:be0b5ab4e6a7e2b3
-TABLE knowledge_docs rows=20 max_updated_at=2026-12-04T23:00:00Z head_hash=sha256:281b53237cdba95f
-TABLE audit_events rows=1227 max_updated_at=2026-12-11T19:41:12Z head_hash=sha256:507b69d058b04fcf
-TABLE ai_tools rows=8 max_updated_at=2026-12-06T21:00:00Z head_hash=sha256:daf53b2c070fac8b
+SNAPSHOT_ID: 005f69ae8c2346e8
+SNAPSHOT_CAPTURED_AT: 2026-12-12T00:35:03Z
+TABLE orgs rows=6 max_updated_at=2026-11-09T20:00:00Z head_hash=sha256:e3de6a339b1b426b
+TABLE sites rows=8 max_updated_at=2026-11-19T22:00:00Z head_hash=sha256:af86ed1991037d39
+TABLE members rows=52 max_updated_at=2026-12-11T23:55:30Z head_hash=sha256:36fd1e5e0b8ae2df
+TABLE resources rows=25 max_updated_at=2026-12-11T23:40:28Z head_hash=sha256:3db977795ec376bd
+TABLE deals rows=30 max_updated_at=2026-12-11T21:59:16Z head_hash=sha256:4b8269c285f7efd4
+TABLE knowledge_docs rows=20 max_updated_at=2026-12-05T00:00:00Z head_hash=sha256:ccbd4e66cea44605
+TABLE audit_events rows=1227 max_updated_at=2026-12-11T20:31:00Z head_hash=sha256:7e4677d9f7c1fa0e
+TABLE ai_tools rows=8 max_updated_at=2026-12-06T22:00:00Z head_hash=sha256:2bf30e2b987926e2
 
-ELAPSED_SECONDS=0.338
+ELAPSED_SECONDS=0.509
 EXIT=0

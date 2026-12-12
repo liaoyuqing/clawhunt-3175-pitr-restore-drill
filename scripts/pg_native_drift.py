@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 import uuid
@@ -27,13 +28,23 @@ NAMESPACE = uuid.UUID("6f1f6d2e-0f0a-4d3c-9a5e-7c1b2d3e4f50")
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="pg_native_drift.py")
     parser.add_argument("--work", default="var/drill/native")
-    parser.add_argument("--port", type=int, default=5433)
+    parser.add_argument("--port", type=int, default=None,
+                        help="source port; default: read it from <work>/source/source.json")
     parser.add_argument("--archive-dir", default=None,
                         help="WAL archive (default <work>/wal; env RESTORE_PG_ARCHIVE_DIR)")
     args = parser.parse_args(argv)
-    work = ROOT / args.work
+    work = Path(args.work)
+    work = work if work.is_absolute() else ROOT / work
     archive = Path(args.archive_dir) if args.archive_dir else work / "wal"
-    cluster = PgCluster(work / "source" / "data", port=args.port)
+    port = args.port
+    if port is None:
+        info = json.loads((work / "source.json").read_text(encoding="utf-8"))
+        port = int(info["port"])
+    password = os.environ.get("RESTORE_PG_PASSWORD")
+    if not password:
+        raise SystemExit("RESTORE_PG_PASSWORD must be set for the native source; "
+                         "the drill forwards it from <work>/source.auth")
+    cluster = PgCluster(work / "source" / "data", port=port, password=password)
     db = "restore_drill_test_source"
 
     raw = cluster.query("SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')",
@@ -48,8 +59,8 @@ def main(argv=None) -> int:
 
     # commit rows strictly after the target; they will exist in WAL but must
     # not appear in the restored instance
-    conn = {"host": "127.0.0.1", "port": args.port, "user": "postgres",
-            "password": "drill-local", "dbname": db, "connect_timeout": 10}
+    conn = {"host": "127.0.0.1", "port": port, "user": "postgres",
+            "password": password, "dbname": db, "connect_timeout": 10}
     import psycopg
     with psycopg.connect(**conn) as handle:
         handle.autocommit = True

@@ -5,11 +5,11 @@
 AC1 | PITR 恢复耗时与状态 | STATUS: created 且有 DURATION_SECONDS | STATUS: created | docs/evidence/03-pitr-restore.log
 AC2 | 一致性校验 PASS / FAIL | PASS 与 FAIL 各一份，FAIL 指出表名 | PASS=True FAIL=True failed_table=audit_events | docs/evidence/verify-pass.log + verify-fail.log
 AC3 | 白名单校验输出 | WHITELIST: OK 且 bastion-only | WHITELIST_OK=True policy=bastion-only | docs/evidence/04-whitelist-check.log
-AC3 | 截图 1 白名单 JSON | docs/evidence/screenshots/whitelist-json.png | 1180x1476 31232 bytes | docs/evidence/screenshots/whitelist-json.png
-AC3 | 截图 2 校验命令输出 | docs/evidence/screenshots/whitelist-check.png | 1180x487 22053 bytes | docs/evidence/screenshots/whitelist-check.png
-AC3 | 截图 3 pg_hba 片段 | docs/evidence/screenshots/pg-hba-fragment.png | 1180x487 19240 bytes | docs/evidence/screenshots/pg-hba-fragment.png
+AC3 | 截图 1 白名单 JSON | docs/evidence/screenshots/whitelist-json.png | 1180x1476 31622 bytes | docs/evidence/screenshots/whitelist-json.png
+AC3 | 截图 2 校验命令输出 | docs/evidence/screenshots/whitelist-check.png | 1180x487 22409 bytes | docs/evidence/screenshots/whitelist-check.png
+AC3 | 截图 3 pg_hba 片段 | docs/evidence/screenshots/pg-hba-fragment.png | 1180x487 19612 bytes | docs/evidence/screenshots/pg-hba-fragment.png
 AC3 | 云 API 接口桩 | INGRESS 仅堡垒机且默认 SG 未绑定 | result=True ingress=True default_sg_bound=false=True deleted=False | docs/evidence/72-cloud-api.log
-AC3 | 截图 4 mock 云 API 安全组 | docs/evidence/screenshots/73-ac3-cloud-sg.png | 1180x1082 28342 bytes | docs/evidence/screenshots/73-ac3-cloud-sg.png
+AC3 | 截图 4 mock 云 API 安全组 | docs/evidence/screenshots/73-ac3-cloud-sg.png | 1180x1082 28331 bytes | docs/evidence/screenshots/73-ac3-cloud-sg.png
 AC3 | 截图渲染日志 | SCREENSHOT: 三行且 RESULT: 3 screenshots | shots=3 result=True | docs/evidence/10-whitelist-screenshots.log
 AC4 | 删除临时实例 | DELETE_INSTANCE ... status=deleted | deleted=True | docs/evidence/08-delete-instance.log
 D2 | dump 容器内层格式 | 自定义格式 pg_dump 归档，解密后字节不变 | 24 TOC entries, roundtrip_bytes_equal=1 | docs/evidence/32-fc-dump-container.log
@@ -18,5 +18,5 @@ D2 | 解密产物恢复后校验 | VERDICT: PASS | PASS 8/8 tables | docs/eviden
 D2 | 密钥文件权限 | owner_only=1 且放宽后被拒 | owner_only=True refused_when_loose=True | docs/evidence/11-key-permissions.log
 D2 | KEK 策略 | 无默认、仓库内路径拒绝、KMS 优先 | result=True unset_refused=True repo_refused=True | docs/evidence/74-kek-policy.log
 D2 | RSTOR4 信封加密 | local/KMS 往返成功，wrapped DEK 篡改被拒 | result=True local_tamper_refused=True kms_tamper_refused=True missing_unwrap_refused=True | docs/evidence/12-envelope-kms.log
-ALL | 自动化测试 | 全部通过 | 47 passed, 1 skipped in 9.59s | docs/evidence/tests.log
+ALL | 自动化测试 | 全部通过 | 48 passed, 1 skipped in 36.98s | docs/evidence/tests.log
 ALL | 离线编排自检 | PASS 且 0 失败断言 | result=True failed=True | docs/evidence/77-offline-pitr-selftest.log

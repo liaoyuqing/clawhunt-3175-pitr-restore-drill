@@ -984,6 +984,19 @@ def test_native_drill_help_documents_default_dirs_and_fallbacks():
     assert "RESTORE_PG_ARCHIVE_DIR" in proc.stdout
     assert "--allow-logical" in proc.stdout
     assert "{sqlite,postgres,cloud}" in proc.stdout
+    assert "--reuse-source" in proc.stdout
+    assert "not 5433" in proc.stdout
+
+
+def test_native_source_help_documents_fresh_initdb_and_auto_port():
+    """The source bootstrap must advertise initdb + an auto-selected port."""
+    proc = subprocess.run([sys.executable, "scripts/pg_native_source.py", "--help"],
+                          cwd=str(ROOT), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=60)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "auto-select" in proc.stdout
+    assert "5434" in proc.stdout
+    assert "never the common 5433" in proc.stdout
 
 
 def test_native_drill_refuses_missing_pg_without_silent_fallback(tmp_path):

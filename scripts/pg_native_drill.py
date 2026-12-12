@@ -145,7 +145,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--bin-dir", default=None,
                         help="PG16 bin dir; auto-detected when omitted")
     parser.add_argument("--port", type=int, default=None,
-                        help="source port (default 5433, env RESTORE_PG_PORT)")
+                        help="explicit source port; default: auto-select a free port "
+                             "(initdb source, starts at 5434, not 5433)")
+    parser.add_argument("--reuse-source", action="store_true",
+                        help="explicitly reuse an existing <work>/source cluster instead "
+                             "of running initdb; the default always creates a new source")
     parser.add_argument("--backend", choices=("sqlite", "postgres", "cloud"),
                         default="postgres",
                         help="postgres (default, native AC1) / sqlite or cloud explicit demo")
@@ -169,7 +173,7 @@ def main(argv=None) -> int:
     state = work / "state"
     instances = state / "instances"
     backups = work / "backups"
-    port = args.port or int(os.environ.get("RESTORE_PG_PORT", "5433"))
+    requested_port = args.port
     work.mkdir(parents=True, exist_ok=True)
     archive.mkdir(parents=True, exist_ok=True)
     EVID.mkdir(parents=True, exist_ok=True)
@@ -210,35 +214,63 @@ def main(argv=None) -> int:
     os.environ["RESTORE_PG_BIN_DIR"] = str(bin_dir)
     os.environ["RESTORE_PG_ARCHIVE_DIR"] = str(archive)
     env = {
-        "RESTORE_PG_HOST": os.environ.get("RESTORE_PG_HOST", "127.0.0.1"),
-        "RESTORE_PG_PORT": str(port),
-        "RESTORE_PG_USER": os.environ.get("RESTORE_PG_USER", "postgres"),
-        "RESTORE_PG_PASSWORD": os.environ.get("RESTORE_PG_PASSWORD", "drill-local"),
         "RESTORE_PG_ARCHIVE_DIR": str(archive),
         "RESTORE_PG_SOURCE_DB": "restore_drill_test_source",
         "RESTORE_PG_BIN_DIR": str(bin_dir),
     }
-
-    source_data = source / "data"
-    if source_data.exists():
-        subprocess.run([str(bin_dir / exe("pg_ctl")), "-D", str(source_data),
-                        "-m", "immediate", "stop"], capture_output=True, text=True)
 
     runner = Runner(env)
     work_arg = relative(work)
     archive_arg = str(archive)
     state_arg = relative(state)
     backups_arg = relative(backups)
-    dir_header = ("# backend=postgres\n"
-                  "# work=" + work_arg + "\n"
-                  "# source=" + relative(source) + "\n"
-                  "# archive=" + relative(archive) + "\n"
-                  "# instances=" + relative(instances))
+    source_data = source / "data"
 
-    runner.run("20-pg-source.log", [
-        "scripts/pg_native_source.py", "--work", work_arg, "--port", str(port),
-        "--bin-dir", str(bin_dir), "--archive-dir", archive_arg,
-    ], title=dir_header)
+    if args.reuse_source:
+        info_path = work / "source.json"
+        auth_path = work / "source.auth"
+        if not info_path.exists() or not auth_path.exists():
+            print("REUSE_SOURCE: FAIL (missing " + relative(info_path) + " or "
+                  + relative(auth_path) + "; run once without --reuse-source)")
+            return 2
+        print("REUSE_SOURCE: 1")
+        print("INITDB_SOURCE: reusing " + relative(source_data))
+        (EVID / "20-pg-source.log").write_text("\n".join([
+            "# backend=postgres", "# reuse-source=1", "# source=" + relative(source), "",
+            "INITDB_REUSED: 1", "INITDB_SOURCE: " + relative(source_data), "",
+        ]), encoding="utf-8")
+    else:
+        if source_data.exists():
+            subprocess.run([str(bin_dir / exe("pg_ctl")), "-D", str(source_data),
+                            "-m", "immediate", "stop"], capture_output=True, text=True)
+        dir_header = ("# backend=postgres\n"
+                      "# work=" + work_arg + "\n"
+                      "# source=" + relative(source) + "\n"
+                      "# archive=" + relative(archive) + "\n"
+                      "# instances=" + relative(instances) + "\n"
+                      "# port=auto (initdb picks a free port, not 5433)")
+        cmd = ["scripts/pg_native_source.py", "--work", work_arg,
+               "--bin-dir", str(bin_dir), "--archive-dir", archive_arg]
+        if requested_port:
+            cmd += ["--port", str(requested_port)]
+        runner.run("20-pg-source.log", cmd, title=dir_header)
+
+    source_info = json.loads((work / "source.json").read_text(encoding="utf-8"))
+    port = int(source_info["port"])
+    auth_path = work / "source.auth"
+    password = auth_path.read_text(encoding="utf-8").strip()
+    if not password:
+        print("NATIVE_PG_PREFLIGHT: FAIL (empty source.auth)")
+        return 2
+    env.update({
+        "RESTORE_PG_HOST": "127.0.0.1",
+        "RESTORE_PG_PORT": str(port),
+        "RESTORE_PG_USER": "postgres",
+        "RESTORE_PG_PASSWORD": password,
+    })
+    print("INITDB_SOURCE: " + relative(source_data))
+    print("PORT: " + str(port))
+    print("SOURCE_AUTH_FILE: " + relative(auth_path) + " (0600, value not logged)")
     runner.run("21-pg-base-backup.log", [
         "ops/restore/base_backup.py", "--env", "test",
         "--backup-dir", backups_arg, "--json", "docs/evidence/pg-base-backup.json",
@@ -273,6 +305,8 @@ def main(argv=None) -> int:
                 lines.append(line.replace("127.0.0.1", "<local>").strip())
     (EVID / "25-pg-recovery.log").write_text("\n".join([
         "$ native recovery log " + str(recovery_log.relative_to(ROOT)), "",
+        "# INITDB_SOURCE: " + relative(source_data),
+        "# PORT: " + str(port), "",
         ] + lines + ["", "RECOVERY_EVIDENCE_LINES=" + str(len(lines)), ""]),
         encoding="utf-8")
     print("RECOVERY_LINES: " + str(len(lines)))
@@ -320,6 +354,9 @@ def main(argv=None) -> int:
         "target": target["beijing"],
         "target_utc": target["utc"],
         "base_id": base["base_id"],
+        "initdb_source": relative(source_data),
+        "initdb": True,
+        "reuse_source": bool(args.reuse_source),
         "base_backup_seconds": base["elapsed_seconds"],
         "base_backup_bytes": base["bytes"],
         "base_backup_files": base["file_count"],
@@ -342,6 +379,8 @@ def main(argv=None) -> int:
     }
     (EVID / "pg-native-summary.json").write_text(
         json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print("INITDB_SOURCE: " + relative(source_data))
+    print("PORT: " + str(port))
     print("NATIVE_DRILL: " + passed["verdict"] + " / " + failed["verdict"]
           + " / total=" + str(rec.get("total_seconds")) + "s")
     return 0

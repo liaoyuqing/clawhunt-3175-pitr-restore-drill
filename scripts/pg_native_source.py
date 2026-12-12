@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Bootstrap the PostgreSQL 16 source cluster for a native PITR drill.
+"""Bootstrap a brand-new PostgreSQL 16 source cluster for a native PITR drill.
 
-Creates a throw-away cluster in var/drill/native: initdb, WAL archiving to a
-local archive directory, the source database with the fictional rows, and it
-leaves the server running so pg_basebackup can read it. The source is only
-read by the backup; all writes here happen before the drill starts.
+The source is never a pre-existing server: every run removes the old work
+directory, runs initdb in var/drill/native/source, chooses a free loopback
+port (starting at 5434, so a cluster already on 5433 is not reused), and
+writes a random superuser password to an owner-only file under var/drill.
+The password is only handed to child processes through the
+RESTORE_PG_PASSWORD environment variable; it is never printed.
 """
 
 from __future__ import annotations
@@ -12,9 +14,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import secrets
 import sys
 import time
-import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -23,13 +25,19 @@ sys.path.insert(0, str(ROOT / "ops" / "restore"))
 sys.path.insert(0, str(ROOT / "ops" / "restore" / "rlib"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from rlib import keys  # noqa: E402
 from rlib.adapters import PgAdapter  # noqa: E402
-from rlib.config import Settings  # noqa: E402
 from rlib.fsutil import remove_tree  # noqa: E402
 from rlib.pgcluster import PgCluster, archive_command, free_port  # noqa: E402
-from rlib.tables import load_tables  # noqa: E402
 
 import make_demo_data  # noqa: E402
+
+
+def relative(path) -> str:
+    try:
+        return Path(path).resolve().relative_to(ROOT.resolve()).as_posix()
+    except ValueError:
+        return str(path)
 
 
 def utc(moment: datetime) -> str:
@@ -39,17 +47,21 @@ def utc(moment: datetime) -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pg_native_source.py")
     parser.add_argument("--work", default="var/drill/native")
-    parser.add_argument("--port", type=int, default=5433)
+    parser.add_argument("--port", type=int, default=None,
+                        help="explicit source port; default: auto-select a free "
+                             "port (starts at 5434, never the common 5433)")
     parser.add_argument("--bin-dir", default=None)
     parser.add_argument("--archive-dir", default=None,
                         help="WAL archive (default <work>/wal; env RESTORE_PG_ARCHIVE_DIR)")
-    parser.add_argument("--reset", action="store_true", default=True)
+    parser.add_argument("--reset", action="store_true", default=True,
+                        help="rebuild the source cluster from scratch (the default)")
     return parser
 
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
-    work = ROOT / args.work
+    work = Path(args.work)
+    work = work if work.is_absolute() else ROOT / work
     if work.exists():
         remove_tree(work)
     work.mkdir(parents=True)
@@ -58,11 +70,16 @@ def main(argv=None) -> int:
         remove_tree(archive)
     archive.mkdir(parents=True, exist_ok=True)
     data = work / "source" / "data"
-    port = args.port or free_port([5433, 5434, 5435])
+    auth_file = work / "source.auth"
+    port = args.port or free_port(range(5434, 5460))
+    password = secrets.token_urlsafe(24)
+    keys.write_private_file(auth_file, password + "\n")
+
     cluster = PgCluster(data, port=port, bin_dir=args.bin_dir,
-                        log_path=work / "source" / "source.log")
+                        log_path=work / "source" / "source.log",
+                        password=password)
     started = time.time()
-    cluster.initdb()
+    cluster.initdb(auth="scram-sha-256", pwfile=auth_file)
     cluster.append_config([
         "listen_addresses = '127.0.0.1'",
         "port = " + str(port),
@@ -74,9 +91,13 @@ def main(argv=None) -> int:
         "archive_timeout = 10s",
     ])
     cluster.start(timeout=120)
+    print("INITDB_SOURCE: " + relative(data))
+    print("INITDB_MODE: fresh")
+    print("PORT: " + str(port))
+    print("AUTH_FILE: " + relative(auth_file) + " (owner-only, value never logged)")
     print("SOURCE_PORT: " + str(port))
-    print("SOURCE_DATA: " + str(data))
-    print("WAL_ARCHIVE: " + str(archive))
+    print("SOURCE_DATA: " + relative(data))
+    print("WAL_ARCHIVE: " + relative(archive))
     print("SERVER: " + cluster.version)
 
     cluster.query("CREATE DATABASE restore_drill_test_source", dbname="postgres")
@@ -85,7 +106,7 @@ def main(argv=None) -> int:
     base_time = now - timedelta(hours=2)
     rows = make_demo_data.build_base(now, base_time)
     conn = {"host": "127.0.0.1", "port": port, "user": "postgres",
-            "password": "drill-local", "dbname": "restore_drill_test_source",
+            "password": password, "dbname": "restore_drill_test_source",
             "connect_timeout": 10}
     adapter = PgAdapter(conn)
     try:
@@ -105,11 +126,13 @@ def main(argv=None) -> int:
     print("SOURCE_ROWS: " + str(total))
     print("BOOTSTRAP_SECONDS: " + str(round(time.time() - started, 3)))
     print("SOURCE_STATUS: started")
-    info = {"port": port, "work": str(work), "archive": str(archive),
+    info = {"port": port, "initdb": True,
+            "initdb_source": relative(data), "auth_file": relative(auth_file),
+            "work": relative(work), "archive": relative(archive),
             "db": "restore_drill_test_source", "rows": total,
             "server": cluster.version, "started_at": utc(now)}
     (work / "source.json").write_text(json.dumps(info, indent=2) + "\n",
-                                      encoding="utf-8")
+                                        encoding="utf-8")
     return 0
 
 

@@ -39,13 +39,19 @@ def _short_principal(name: str) -> str:
     return name.split("\\")[-1].strip()
 
 
-def restrict(path) -> None:
-    """Drop every permission bit except the owner's read access."""
+def restrict(path, *, owner_write: bool = False) -> None:
+    """Drop every permission bit except the owner's access.
+
+    ``owner_write`` is needed for recovery configs: PostgreSQL starts as the
+    same user and must delete ``recovery.signal`` during promotion. Key files
+    stay read-only (owner can still delete them through the discard helper).
+    """
     path = Path(path)
     if os.name == "nt":
         user = os.environ.get("USERNAME", "")
+        rights = ":F" if owner_write else ":R"
         proc = subprocess.run(
-            ["icacls", str(path), "/inheritance:r", "/grant:r", user + ":R"],
+            ["icacls", str(path), "/inheritance:r", "/grant:r", user + rights],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
             check=False)
         if proc.returncode != 0:
@@ -57,7 +63,7 @@ def restrict(path) -> None:
         os.chmod(path, 0o600)
 
 
-def write_private_file(path, text: str) -> Path:
+def write_private_file(path, text: str, *, owner_write: bool = False) -> Path:
     """Create an owner-only file (0600) for a key or a recovery config.
 
     The file is created with 0600 from the start and the ACL is restricted
@@ -82,7 +88,7 @@ def write_private_file(path, text: str) -> Path:
     handle = os.open(str(path), flags, 0o600)
     with os.fdopen(handle, "w", encoding="utf-8") as stream:
         stream.write(text)
-    restrict(path)
+    restrict(path, owner_write=owner_write)
     return path
 
 

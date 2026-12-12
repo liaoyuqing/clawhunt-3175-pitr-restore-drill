@@ -8,7 +8,7 @@ KEK_REPO_PATH_REFUSED: 1
 KEK_REPO_PATH_ERROR: RESTORE_KEK_FILE must point outside the repository: <repo>\var\drill\kek-inside-repo.key is inside <repo>; use %USERPROFILE% or a temporary directory outside the repo. Repositories and work directories must never contain KEK material.
 KEK_REPO_PATH_CREATED: 0
 KEK_EXTERNAL_CREATED: 1
-KEK_EXTERNAL_KEY_ID: local:4704c293
+KEK_EXTERNAL_KEY_ID: local:b2f3e719
 KEK_EXTERNAL_OWNER_ONLY: 1
 KEK_EXTERNAL_ROUNDTRIP: 1
 KEK_KMS_PRIORITY_KEY_ID: mock-kms
@@ -16,5 +16,5 @@ KEK_KMS_ROUNDTRIP: 1
 KEK_KMS_PARTIAL_REFUSED: 1
 RESULT: PASS
 
-ELAPSED_SECONDS=0.497
+ELAPSED_SECONDS=0.8
 EXIT=0

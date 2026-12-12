@@ -248,7 +248,8 @@ class LocalPgProvider(Provider):
             (data / "standby.signal").unlink()
         self._write_recovery_config(data, port, target, archive)
         log = folder / "recovery.log"
-        cluster = PgCluster(data, port=port, log_path=log)
+        cluster = PgCluster(data, port=port, log_path=log,
+                            password=self.settings.pg.get("password", ""))
         start_seconds = cluster.start(timeout=300)
         # pg_ctl -w returns as soon as hot_standby accepts connections, which
         # can be before WAL replay reaches the target; wait for promotion so
@@ -308,8 +309,8 @@ class LocalPgProvider(Provider):
             line + "\n" for line in lines)
         # owner-only from creation: the recovery config can reveal the archive
         # path and target timestamp even though it carries no password/DSN.
-        keys.write_private_file(auto_conf, payload)
-        keys.write_private_file(data / "recovery.signal", "")
+        keys.write_private_file(auto_conf, payload, owner_write=True)
+        keys.write_private_file(data / "recovery.signal", "", owner_write=True)
 
     def _finalize(self, name: str, meta: dict, normalized) -> None:
         pending = self._pending_meta.get(name)

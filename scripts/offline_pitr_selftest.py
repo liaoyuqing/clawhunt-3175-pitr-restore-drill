@@ -51,7 +51,7 @@ def check(name: str, condition, detail: str = "") -> None:
 class FakeCluster:
     """Stand-in for PgCluster: records lifecycle calls without a server."""
 
-    def __init__(self, data_dir, *, port: int, log_path=None):
+    def __init__(self, data_dir, *, port: int, log_path=None, password=""):
         self.data_dir = Path(data_dir)
         self.port = int(port)
         self.log_path = Path(log_path) if log_path else self.data_dir / "server.log"

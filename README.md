@@ -199,11 +199,11 @@ pip install -r requirements.txt
 python examples/quickstart.py           # 零前置最小样例（脚本内约 0.1 秒）
 python scripts/offline_pitr_selftest.py # ① 编排层自检（无 PG/Docker，秒级）
 sh scripts/pg16_in_docker.sh            # ② 容器内 PG16 真实演练（需 Docker + 拉一次镜像）
-python scripts/pg_native_drill.py       # ③ 已有 PG16 的机器：直接用本机二进制
+python scripts/pg_native_drill.py       # ③ 有 PG16 二进制的机器：自动 initdb 建源、随机端口，不预置集群/凭据
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志与截图
 # 可选：额外在可达的 PostgreSQL 上复跑（设置 RESTORE_PG_*），并在本机归档机上产真 -Fc：
 # RESTORE_FC_PG_PORT=55433 python scripts/run_evidence.py
-python -m pytest tests -ra              # 48 个用例，47 passed + 1 skipped（需 RESTORE_PG_* / PG16 归档）
+python -m pytest tests -ra              # 49 个用例，48 passed + 1 skipped（需 RESTORE_PG_* / PG16 归档）
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →

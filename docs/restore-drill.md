@@ -85,6 +85,11 @@ python scripts/pg_native_drill.py
 | WAL 归档 | `var/drill/native/wal` | `--archive-dir` / `RESTORE_PG_ARCHIVE_DIR` |
 | 临时实例 | `var/drill/native/state/instances` | 随工作目录 |
 
+每次运行由 `scripts/pg_native_source.py` 在 `var/drill/native/source` 执行 `initdb`，
+建一个**全新的源集群**（不是复用 5433 上的现成实例，也不需要预置数据库/口令）；端口从 5434
+起自动挑空闲端口，临时口令写入 `var/drill/native/source.auth`（0600，演练结束删除），
+只经环境变量传给子进程，不落命令行和日志。只有显式 `--reuse-source` 才复用已有源集群。
+
 `RESTORE_PG_BIN_DIR` 未设时按 `RESTORE_PG_BIN_DIR` → `PATH` → `C:\pgsql16\bin` →
 `/usr/lib/postgresql/16/bin` 自动探测；都找不到就调用 `scripts/preflight_pg.py` 打印安装指引，
 脚本以非 0 退出，**不会**把 `logical replay` 当作 AC1。只有显式 `--allow-logical`（或
@@ -350,7 +355,7 @@ PASSWORD/ADMIN_DB/DB_PREFIX`）指向这台归档机，跑 30~36 步：建源数
 | --- | --- | --- | --- | --- |
 | ① 离线编排自检 | `python scripts/offline_pitr_selftest.py` | 仅 Python 标准库 | 真实调用 `pitr_restore.py` 编排层：manifest 选择、pg_basebackup 参数、`restore_command`/`recovery.signal`/`recovery_target_time`、promote、verify、删除命令 | `docs/evidence/77-offline-pitr-selftest.log` |
 | ② 容器内 PG16 | `sh scripts/pg16_in_docker.sh` | Docker + 拉一次 `postgres:16.4-bookworm` 镜像 | 在固定 digest 的 PG16 容器里跑完整原生演练 | 容器内 `20`~`30` 日志；镜像 digest 见 Dockerfile |
-| ③ 已有 PG16 主机 | `python scripts/pg_native_drill.py` | 本机 PG16（自动探测或 `RESTORE_PG_BIN_DIR`） | 同 ②，直接使用宿主二进制 | `docs/evidence/25/26` 与 drill-record |
+| ③ 有 PG16 二进制的机器 | `python scripts/pg_native_drill.py` | 本机 PG16（自动探测或 `RESTORE_PG_BIN_DIR`）；自动 `initdb` 建源、随机端口，不预置集群/凭据 | 同 ②，直接使用宿主二进制 | `docs/evidence/25/26` 与 drill-record |
 
 ②需要 Docker 与网络拉镜像（一次性，之后离线复用本地镜像）；`pg16_in_docker.sh` 只用固定
 digest 的镜像，不在容器里安装 PostgreSQL，也不回退 SQLite。①是确定性代码路径自检，

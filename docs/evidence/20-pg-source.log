@@ -3,17 +3,22 @@
 # source=var/drill/native/source
 # archive=var/drill/native/wal
 # instances=var/drill/native/state/instances
+# port=auto (initdb picks a free port, not 5433)
 
-$ python scripts/pg_native_source.py --work var/drill/native --port 5433 --bin-dir C:\pgsql16\bin --archive-dir X:\var\drill\native\wal
+$ python scripts/pg_native_source.py --work var/drill/native --bin-dir C:\pgsql16\bin --archive-dir X:\var\drill\native\wal
 
-SOURCE_PORT: 5433
-SOURCE_DATA: X:\var\drill\native\source\data
-WAL_ARCHIVE: X:\var\drill\native\wal
+INITDB_SOURCE: var/drill/native/source/data
+INITDB_MODE: fresh
+PORT: 5434
+AUTH_FILE: var/drill/native/source.auth (owner-only, value never logged)
+SOURCE_PORT: 5434
+SOURCE_DATA: var/drill/native/source/data
+WAL_ARCHIVE: var/drill/native/wal
 SERVER: pg_ctl (PostgreSQL) 16.4
 SOURCE_DB: restore_drill_test_source
 SOURCE_ROWS: 1337
-BOOTSTRAP_SECONDS: 13.965
+BOOTSTRAP_SECONDS: 5.218
 SOURCE_STATUS: started
 
-ELAPSED_SECONDS=14.499
+ELAPSED_SECONDS=5.493
 EXIT=0

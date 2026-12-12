@@ -1,4 +1,4 @@
-$ python ops/restore/drill_break.py --instance pgdrill-212915 --backend postgres --table audit_events --mode delete-row --state-dir var/drill/native/state --backup-dir var/drill/native/backups
+$ python ops/restore/drill_break.py --instance pgdrill-003532 --backend postgres --table audit_events --mode delete-row --state-dir var/drill/native/state --backup-dir var/drill/native/backups
 
 BREAK_MODE: delete-row
 BREAK_TABLE: audit_events
@@ -8,5 +8,5 @@ ROWS_BEFORE: 1200
 ROWS_AFTER: 1199
 NEXT: run verify_restore.py; it must exit 1 and name this table
 
-ELAPSED_SECONDS=1.056
+ELAPSED_SECONDS=0.503
 EXIT=0
