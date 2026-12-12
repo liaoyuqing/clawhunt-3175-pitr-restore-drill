@@ -192,10 +192,8 @@ def finish(args) -> int:
     env = pg_env({**info, "bin_dir": args.bin_dir or locate_bin_dir() or info.get("bin_dir"),
                   "cloud_endpoint": args.cloud_endpoint}, work)
     instance = state["instance"]
-    run(["ops/restore/drill_break.py", "--instance", instance,
-         "--backend", "cloud", "--table", "audit_events", "--mode", "delete-row",
-         "--state-dir", relative(work / "state"),
-         "--backup-dir", relative(work / "backups")], env=env)
+    run(["ops/restore/drill_break.py", "--snapshot", relative(work / "snapshot.json"),
+         "--snapshot-only", "--table", "audit_events", "--mode", "delete-row"], env=env)
     run(["ops/restore/verify_restore.py", "--snapshot", relative(work / "snapshot.json"),
          "--instance", instance, "--backend", "cloud",
          "--out-json", "docs/evidence/cloud-verify-fail.json",

@@ -1,12 +1,14 @@
-$ python ops/restore/drill_break.py --instance pgdrill-093326 --backend postgres --table audit_events --mode delete-row --state-dir var/drill/native/state --backup-dir var/drill/native/backups
+$ python ops/restore/drill_break.py --snapshot var/drill/native/snapshot.json --snapshot-only --table audit_events --mode delete-row
 
 BREAK_MODE: delete-row
+BREAK_TARGET: snapshot
+BREAK_SNAPSHOT: var/drill/native/snapshot.json
 BREAK_TABLE: audit_events
-BREAK_ROW: fffaff98-363f-51ea-83f0-639a3716370d
-BREAK_DETAIL: removed one row that is outside the hashed head
 ROWS_BEFORE: 1200
 ROWS_AFTER: 1199
+BREAK_DETAIL: removed one expected row from the snapshot; the restored instance is untouched
+SNAPSHOT_MUTATED: 1
 NEXT: run verify_restore.py; it must exit 1 and name this table
 
-ELAPSED_SECONDS=0.2
+ELAPSED_SECONDS=0.057
 EXIT=0

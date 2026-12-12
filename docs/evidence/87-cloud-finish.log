@@ -1,52 +1,59 @@
 $ python ops/restore/cloud_pitr_evidence.py finish
 
-$ python ops/restore/drill_break.py --instance cloud-073921 --backend cloud --table audit_events --mode delete-row --state-dir var/drill/cloud-native/state --backup-dir var/drill/cloud-native/backups
+$ python ops/restore/drill_break.py --snapshot var/drill/cloud-native/snapshot.json --snapshot-only --table audit_events --mode delete-row
 BREAK_MODE: delete-row
+BREAK_TARGET: snapshot
+BREAK_SNAPSHOT: var/drill/cloud-native/snapshot.json
 BREAK_TABLE: audit_events
-BREAK_ROW: fffaff98-363f-51ea-83f0-639a3716370d
-BREAK_DETAIL: removed one row that is outside the hashed head
 ROWS_BEFORE: 1200
 ROWS_AFTER: 1199
+BREAK_DETAIL: removed one expected row from the snapshot; the restored instance is untouched
+SNAPSHOT_MUTATED: 1
 NEXT: run verify_restore.py; it must exit 1 and name this table
-$ python ops/restore/verify_restore.py --snapshot var/drill/cloud-native/snapshot.json --instance cloud-073921 --backend cloud --out-json docs/evidence/cloud-verify-fail.json --out-md docs/evidence/cloud-verify-fail.md --state-dir var/drill/cloud-native/state --backup-dir var/drill/cloud-native/backups
+$ python ops/restore/verify_restore.py --snapshot var/drill/cloud-native/snapshot.json --instance cloud-102417 --backend cloud --out-json docs/evidence/cloud-verify-fail.json --out-md docs/evidence/cloud-verify-fail.md --state-dir var/drill/cloud-native/state --backup-dir var/drill/cloud-native/backups
 VERDICT: FAIL
 READONLY: 1
+READONLY_ENFORCED_BY: archive recovery pause
+PG_IS_IN_RECOVERY: t
+WRITE_ATTEMPT: INSERT audit_events (id) VALUES ('readonly-probe')
+WRITE_REJECTED: cannot execute INSERT in a read-only transaction
+READONLY_ASSERT: PASS
 TABLES_CHECKED: 8
 TABLES_PASSED: 7
 TABLES_FAILED: 1
 TABLE orgs row_count expected=6 actual=6 PASS
-TABLE orgs max_updated_at expected=2026-11-12T01:39:10Z actual=2026-11-12T01:39:10Z PASS
-TABLE orgs head_hash expected=sha256:61303dbc863dc6710229285fadd377afb8f220f6f2da48d24c84147fd319e91a actual=sha256:61303dbc863dc6710229285fadd377afb8f220f6f2da48d24c84147fd319e91a PASS
+TABLE orgs max_updated_at expected=2026-11-12T04:24:14Z actual=2026-11-12T04:24:14Z PASS
+TABLE orgs head_hash expected=sha256:5a434d6034f6d16ec29cf310c77c0006a963c76edc0e94bc5558c7f797df74f3 actual=sha256:5a434d6034f6d16ec29cf310c77c0006a963c76edc0e94bc5558c7f797df74f3 PASS
 TABLE sites row_count expected=8 actual=8 PASS
-TABLE sites max_updated_at expected=2026-11-22T03:39:10Z actual=2026-11-22T03:39:10Z PASS
-TABLE sites head_hash expected=sha256:5bbaa8464691b4065d61b9199aa2c9559f36dc9321339d62d05706e650b3bcee actual=sha256:5bbaa8464691b4065d61b9199aa2c9559f36dc9321339d62d05706e650b3bcee PASS
+TABLE sites max_updated_at expected=2026-11-22T06:24:14Z actual=2026-11-22T06:24:14Z PASS
+TABLE sites head_hash expected=sha256:cc1bcb6ac5fa45741ecad99eb55c3d27db54b4fbbef1b2ae18dd287910b0914d actual=sha256:cc1bcb6ac5fa45741ecad99eb55c3d27db54b4fbbef1b2ae18dd287910b0914d PASS
 TABLE members row_count expected=40 actual=40 PASS
-TABLE members max_updated_at expected=2026-12-02T05:39:10Z actual=2026-12-02T05:39:10Z PASS
-TABLE members head_hash expected=sha256:9faa760434134d238be9b0a0655a77e81c55349d5aee239b6857cb65c9c436c5 actual=sha256:9faa760434134d238be9b0a0655a77e81c55349d5aee239b6857cb65c9c436c5 PASS
+TABLE members max_updated_at expected=2026-12-02T08:24:14Z actual=2026-12-02T08:24:14Z PASS
+TABLE members head_hash expected=sha256:315ba39a50ddd6ac22011658fb7bfb2df8294ac08b4bd5ee1ac06c8fa95923ca actual=sha256:315ba39a50ddd6ac22011658fb7bfb2df8294ac08b4bd5ee1ac06c8fa95923ca PASS
 TABLE resources row_count expected=25 actual=25 PASS
-TABLE resources max_updated_at expected=2026-12-04T05:39:10Z actual=2026-12-04T05:39:10Z PASS
-TABLE resources head_hash expected=sha256:c32770c81de0f6da1d0c4c2ed16302c295c1f63e7f986ed45b35c33b85a51165 actual=sha256:c32770c81de0f6da1d0c4c2ed16302c295c1f63e7f986ed45b35c33b85a51165 PASS
+TABLE resources max_updated_at expected=2026-12-04T08:24:14Z actual=2026-12-04T08:24:14Z PASS
+TABLE resources head_hash expected=sha256:268b74d8df9badaa9d28b9fa55536d0cd9df29ef582ad9979c996c5be0d0b830 actual=sha256:268b74d8df9badaa9d28b9fa55536d0cd9df29ef582ad9979c996c5be0d0b830 PASS
 TABLE deals row_count expected=30 actual=30 PASS
-TABLE deals max_updated_at expected=2026-12-06T05:39:10Z actual=2026-12-06T05:39:10Z PASS
-TABLE deals head_hash expected=sha256:a06fb44e04e2dfe6e2f2704b9395bd7afb7aea8c373292b7c4928439b76690e9 actual=sha256:a06fb44e04e2dfe6e2f2704b9395bd7afb7aea8c373292b7c4928439b76690e9 PASS
+TABLE deals max_updated_at expected=2026-12-06T08:24:14Z actual=2026-12-06T08:24:14Z PASS
+TABLE deals head_hash expected=sha256:70d8472f24efc7442e163d3ea4f1adfc8bc48ec182a6df747106b6f449eec055 actual=sha256:70d8472f24efc7442e163d3ea4f1adfc8bc48ec182a6df747106b6f449eec055 PASS
 TABLE knowledge_docs row_count expected=20 actual=20 PASS
-TABLE knowledge_docs max_updated_at expected=2026-12-07T05:39:10Z actual=2026-12-07T05:39:10Z PASS
-TABLE knowledge_docs head_hash expected=sha256:908b014ae326b858d10c70646606fcde5c08a82644c91be158f984527bb8120d actual=sha256:908b014ae326b858d10c70646606fcde5c08a82644c91be158f984527bb8120d PASS
-TABLE audit_events row_count expected=1200 actual=1199 FAIL
-TABLE audit_events max_updated_at expected=2026-12-08T05:39:10Z actual=2026-12-08T05:39:10Z PASS
-TABLE audit_events head_hash expected=sha256:9708862f0f84220a4e321272fbf40e7fd5cac94ef31086aff8061626d56a4554 actual=sha256:9708862f0f84220a4e321272fbf40e7fd5cac94ef31086aff8061626d56a4554 PASS
+TABLE knowledge_docs max_updated_at expected=2026-12-07T08:24:14Z actual=2026-12-07T08:24:14Z PASS
+TABLE knowledge_docs head_hash expected=sha256:de221db86fb6066f4f9c5ee1678029d62f65e2248549cb26eb43f932f9401aaa actual=sha256:de221db86fb6066f4f9c5ee1678029d62f65e2248549cb26eb43f932f9401aaa PASS
+TABLE audit_events row_count expected=1199 actual=1200 FAIL
+TABLE audit_events max_updated_at expected=2026-12-08T08:24:14Z actual=2026-12-08T08:24:14Z PASS
+TABLE audit_events head_hash expected=sha256:aa28f5477a7178c4a32aa85d64dfa80ba400df810f4856eb698e5f0fa3aa87ec actual=sha256:aa28f5477a7178c4a32aa85d64dfa80ba400df810f4856eb698e5f0fa3aa87ec PASS
 TABLE ai_tools row_count expected=8 actual=8 PASS
-TABLE ai_tools max_updated_at expected=2026-12-09T03:39:10Z actual=2026-12-09T03:39:10Z PASS
-TABLE ai_tools head_hash expected=sha256:72de824762da10548436809ad18409830b98acd3042134d18971b67fa13eabf0 actual=sha256:72de824762da10548436809ad18409830b98acd3042134d18971b67fa13eabf0 PASS
+TABLE ai_tools max_updated_at expected=2026-12-09T06:24:14Z actual=2026-12-09T06:24:14Z PASS
+TABLE ai_tools head_hash expected=sha256:e7a60f1e73e8235e3a3504663f6447723200c29658133537341ed6bb07b27f73 actual=sha256:e7a60f1e73e8235e3a3504663f6447723200c29658133537341ed6bb07b27f73 PASS
 FAILED_TABLES: audit_events
-$ python ops/restore/delete_instance.py --instance cloud-073921 --backend cloud --state-dir var/drill/cloud-native/state --backup-dir var/drill/cloud-native/backups
-DELETE_INSTANCE instance=cloud-073921 backend=cloud existed=true status=deleted
-COMMAND: pg_ctl -D var\drill\cloud-native\state\instances\cloud-073921\data -m fast stop; rm -rf var\drill\cloud-native\state\instances\cloud-073921
+$ python ops/restore/delete_instance.py --instance cloud-102417 --backend cloud --state-dir var/drill/cloud-native/state --backup-dir var/drill/cloud-native/backups
+DELETE_INSTANCE instance=cloud-102417 backend=cloud existed=true status=deleted
+COMMAND: pg_ctl -D var/drill/cloud-native/state/instances/cloud-102417/data -m fast stop; rm -rf var/drill/cloud-native/state/instances/cloud-102417
 FAILED_TABLES: audit_events
 CLOUD_VERIFY_FAIL_EXIT: 1 (expected)
 CLOUD_DELETE_EXIT: 0
-FINISH_ELAPSED_SECONDS: 3.34
+FINISH_ELAPSED_SECONDS: 0.687
 RESULT: PASS
 
-ELAPSED_SECONDS=3.498
+ELAPSED_SECONDS=0.735
 EXIT=0

@@ -1,25 +1,28 @@
 {
   "api": "rds:RestoreDBInstanceToPointInTime",
   "request": {
-    "db_instance_identifier": "cloud-073921",
+    "db_instance_identifier": "cloud-102417",
     "region": "cn-north-test-1",
     "deletion_protection": false,
+    "publicly_accessible": false,
     "api_endpoint": "https://rds.example.invalid",
     "bastion_cidr": [
       "10.20.5.0/24"
     ],
-    "restore_to_time": "2026-12-12T07:39:19Z"
+    "restore_to_time": "2026-12-12T10:24:16Z"
   },
   "response": {
-    "db_instance_identifier": "cloud-073921",
+    "db_instance_identifier": "cloud-102417",
     "status": "available",
     "simulated": true,
+    "publicly_accessible": false,
+    "public_ip": null,
     "endpoint": {
-      "address": "cloud-073921.cn-north-test-1.example.internal",
+      "address": "cloud-102417.cn-north-test-1.example.internal",
       "port": 5432
     },
     "security_group": {
-      "security_group_name": "sg-cloud-073921",
+      "security_group_name": "sg-cloud-102417",
       "region": "cn-north-test-1",
       "policy": "bastion-only",
       "ingress": [
@@ -33,5 +36,5 @@
     },
     "data_plane": "postgres16-native"
   },
-  "recorded_at": "2026-12-12T07:39:31Z"
+  "recorded_at": "2026-12-12T10:24:18Z"
 }

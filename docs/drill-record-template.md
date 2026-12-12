@@ -27,6 +27,7 @@
 | 新实例名 |  |
 | 基础备份 ID |  |
 | 安全组回读 CIDR |  |
+| 云侧安全组资源 id / OpenAPI 回读（若有） |  |
 | 云控制台/Provider 证据链接（截图或 API 响应 id） |  |
 | 恢复耗时分解（provider recovery: copy/start/pause，秒） | `copy_seconds` = ；`start_seconds` = ；`pause_seconds` = ；`total_seconds` = ；`duration_seconds` = ；外层 ELAPSED =  |
 | 校验结果 | PASS / FAIL |
@@ -77,6 +78,7 @@
 | 新实例名 | `pgdrill-042133`（示例） |
 | 基础备份 ID | `base-20261212T042128Z`（示例） |
 | 安全组回读 CIDR | `10.20.5.0/24`，`tcp/5432`，`publicly_accessible: false`，API 响应 `SG_EQUAL: 1`（示例） |
+| 云侧安全组资源 id / OpenAPI 回读（若有） | `sg-2vcerzwurqu5hgavxu5c`，`DescribeSecurityGroupAttribute` ingress 仅 1 条；该演示账号余额不足未绑定实例（示例） |
 | 云控制台/Provider 证据链接（截图或 API 响应 id） | API 响应 id `cloud-064325`（`cloud-api.json`）+ `screenshots/85-cloud-whitelist-sg.png`；真实云控制台截图接入后补（示例） |
 | 恢复耗时分解（provider recovery: copy/start/pause，秒） | copy 1.125 + start 1.203 + pause 0.109 = total 2.437；duration 4.375；外层 4.624（示例；接口桩/本机数据面，非云 RTO） |
 | 校验结果 | PASS（示例，8/8 表） |

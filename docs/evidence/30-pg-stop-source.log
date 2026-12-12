@@ -1,8 +1,8 @@
-$ python scripts/pg_native_stop.py --work var/drill/native --port 5434
+$ python scripts/pg_native_stop.py --work var/drill/r31final --port 5434
 
 SOURCE_WAS_RUNNING: 1
 SOURCE_STOPPED: 1
 SOURCE_PGPASS_FILE_REMOVED: 1
 
-ELAPSED_SECONDS=3.564
+ELAPSED_SECONDS=0.925
 EXIT=0

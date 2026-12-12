@@ -1,105 +1,110 @@
 $ python ops/restore/cloud_pitr_evidence.py create
 
-$ python scripts/pg_native_source.py --work var/drill/cloud-native --bin-dir C:\pgsql16\bin --archive-dir var/drill/cloud-native/wal
+$ python scripts/pg_native_source.py --work var/drill/cloud-native --bin-dir /opt/pg16/bin --archive-dir var/drill/cloud-native/wal
 INITDB_SOURCE: var/drill/cloud-native/source/data
 INITDB_MODE: fresh
-PORT: 5434
+PORT: 5436
 PGPASS_FILE: var/drill/pgpass/source.pgpass (0600 libpq pgpass, value never logged)
 INITDB_PWFILE_REMOVED: 1
-SOURCE_PORT: 5434
+SOURCE_PORT: 5436
 SOURCE_DATA: var/drill/cloud-native/source/data
 WAL_ARCHIVE: var/drill/cloud-native/wal
-SERVER: pg_ctl (PostgreSQL) 16.4
+SERVER: pg_ctl (PostgreSQL) 16.16
 SOURCE_DB: restore_drill_test_source
 SOURCE_ROWS: 1337
-BOOTSTRAP_SECONDS: 9.422
+BOOTSTRAP_SECONDS: 0.973
 SOURCE_STATUS: started
 $ python ops/restore/base_backup.py --env test --backup-dir var/drill/cloud-native/backups --json docs/evidence/cloud-base-backup.json
-BASE_BACKUP: base-20261212T073912Z
-BASE_BACKUP_SECONDS: 3.688
-BASE_BACKUP_BYTES: 49859389
-BASE_BACKUP_FILES: 1302
-BASE_BACKUP_SERVER: postgres (PostgreSQL) 16.4
+BASE_BACKUP: base-20261212T102415Z
+BASE_BACKUP_SECONDS: 0.358
+BASE_BACKUP_BYTES: 48650183
+BASE_BACKUP_FILES: 1301
+BASE_BACKUP_SERVER: postgres (PostgreSQL) 16.16
 BASE_BACKUP_METHOD: physical pg_basebackup -X stream
-BASE_BACKUP_DATA: var\drill\cloud-native\backups\base-20261212T073912Z\data
+BASE_BACKUP_DATA: var/drill/cloud-native/backups/base-20261212T102415Z/data
 $ python ops/restore/snapshot_source.py --instance source --backend local --out var/drill/cloud-native/snapshot.json --state-dir var/drill/cloud-native/state --backup-dir var/drill/cloud-native/backups
 SNAPSHOT_WRITTEN: var/drill/cloud-native/snapshot.json
-SNAPSHOT_ID: e400bb2265f8440f
-SNAPSHOT_CAPTURED_AT: 2026-12-12T07:39:18Z
-TABLE orgs rows=6 max_updated_at=2026-11-12T01:39:10Z head_hash=sha256:61303dbc863dc671
-TABLE sites rows=8 max_updated_at=2026-11-22T03:39:10Z head_hash=sha256:5bbaa8464691b406
-TABLE members rows=40 max_updated_at=2026-12-02T05:39:10Z head_hash=sha256:9faa760434134d23
-TABLE resources rows=25 max_updated_at=2026-12-04T05:39:10Z head_hash=sha256:c32770c81de0f6da
-TABLE deals rows=30 max_updated_at=2026-12-06T05:39:10Z head_hash=sha256:a06fb44e04e2dfe6
-TABLE knowledge_docs rows=20 max_updated_at=2026-12-07T05:39:10Z head_hash=sha256:908b014ae326b858
-TABLE audit_events rows=1200 max_updated_at=2026-12-08T05:39:10Z head_hash=sha256:9708862f0f84220a
-TABLE ai_tools rows=8 max_updated_at=2026-12-09T03:39:10Z head_hash=sha256:72de824762da1054
-$ python scripts/pg_native_drift.py --work var/drill/cloud-native --port 5434 --archive-dir var/drill/cloud-native/wal
-TARGET_UTC: 2026-12-12T07:39:19Z
+SNAPSHOT_ID: 7a6477dedd954a8f
+SNAPSHOT_CAPTURED_AT: 2026-12-12T10:24:15Z
+TABLE orgs rows=6 max_updated_at=2026-11-12T04:24:14Z head_hash=sha256:5a434d6034f6d16e
+TABLE sites rows=8 max_updated_at=2026-11-22T06:24:14Z head_hash=sha256:cc1bcb6ac5fa4574
+TABLE members rows=40 max_updated_at=2026-12-02T08:24:14Z head_hash=sha256:315ba39a50ddd6ac
+TABLE resources rows=25 max_updated_at=2026-12-04T08:24:14Z head_hash=sha256:268b74d8df9badaa
+TABLE deals rows=30 max_updated_at=2026-12-06T08:24:14Z head_hash=sha256:70d8472f24efc744
+TABLE knowledge_docs rows=20 max_updated_at=2026-12-07T08:24:14Z head_hash=sha256:de221db86fb6066f
+TABLE audit_events rows=1200 max_updated_at=2026-12-08T08:24:14Z head_hash=sha256:aa28f5477a7178c4
+TABLE ai_tools rows=8 max_updated_at=2026-12-09T06:24:14Z head_hash=sha256:e7a60f1e73e8235e
+$ python scripts/pg_native_drift.py --work var/drill/cloud-native --port 5436 --archive-dir var/drill/cloud-native/wal
+TARGET_UTC: 2026-12-12T10:24:16Z
 POST_TARGET_ROWS: 4
 ARCHIVER: count=4 failed=0 last=000000010000000000000003
 WAL_FILES: 4
 WAL_LAST: 000000010000000000000003
 TARGET_STATUS: captured
-$ python ops/restore/pitr_restore.py --env test --backend cloud --allow-simulated --target-time 2026-12-12T15:39:19.276125+08:00 --new-instance-name cloud-073921 --bastion-cidr 10.20.5.0/24 --whitelist-out docs/evidence/cloud-whitelist.json --json docs/evidence/cloud-pitr-summary.json --state-dir var/drill/cloud-native/state --backup-dir var/drill/cloud-native/backups
+$ python ops/restore/pitr_restore.py --env test --backend cloud --allow-simulated --target-time 2026-12-12T18:24:16.092946+08:00 --new-instance-name cloud-102417 --bastion-cidr 10.20.5.0/24 --whitelist-out docs/evidence/cloud-whitelist.json --json docs/evidence/cloud-pitr-summary.json --state-dir var/drill/cloud-native/state --backup-dir var/drill/cloud-native/backups
 WHITELIST_WRITTEN_BY: pitr_restore --bastion-cidr (before instance start)
-WHITELIST_FILE: var\drill\cloud-native\state\instances\cloud-073921\whitelist.json
+WHITELIST_FILE: var/drill/cloud-native/state/instances/cloud-102417/whitelist.json
 WHITELIST_BASTION: 10.20.5.0/24
 PG_HBA_HOST_RULES: 3 (the only host rule is the bastion subnet)
-WHITELIST_OUT: docs\evidence\cloud-whitelist.json
+WHITELIST_OUT: docs/evidence/cloud-whitelist.json
 PITR_RESTORE
-TARGET_TIME_UTC: 2026-12-12T07:39:19Z
-TARGET_TIME_BEIJING: 2026-12-12T15:39:19+08:00
+TARGET_TIME_UTC: 2026-12-12T10:24:16Z
+TARGET_TIME_BEIJING: 2026-12-12T18:24:16+08:00
 WHITELIST_CIDRS: 10.20.5.0/24
-DSN_MASKED: postgresql://drill_user:***@cloud-073921.cn-north-test-1.example.internal:5432/cloud-073921
-DURATION_SECONDS: 9.619
-INSTANCE: cloud-073921
+DSN_MASKED: postgresql://drill_user:***@cloud-102417.cn-north-test-1.example.internal:5432/cloud-102417
+DURATION_SECONDS: 0.572
+INSTANCE: cloud-102417
 STATUS: created
 JSON_SUMMARY: docs/evidence/cloud-pitr-summary.json
-$ python ops/restore/verify_restore.py --snapshot var/drill/cloud-native/snapshot.json --instance cloud-073921 --backend cloud --out-json docs/evidence/cloud-verify.json --out-md docs/evidence/cloud-verify.md --state-dir var/drill/cloud-native/state --backup-dir var/drill/cloud-native/backups
+$ python ops/restore/verify_restore.py --snapshot var/drill/cloud-native/snapshot.json --instance cloud-102417 --backend cloud --out-json docs/evidence/cloud-verify.json --out-md docs/evidence/cloud-verify.md --state-dir var/drill/cloud-native/state --backup-dir var/drill/cloud-native/backups
 VERDICT: PASS
 READONLY: 1
+READONLY_ENFORCED_BY: archive recovery pause
+PG_IS_IN_RECOVERY: t
+WRITE_ATTEMPT: INSERT audit_events (id) VALUES ('readonly-probe')
+WRITE_REJECTED: cannot execute INSERT in a read-only transaction
+READONLY_ASSERT: PASS
 TABLES_CHECKED: 8
 TABLES_PASSED: 8
 TABLES_FAILED: 0
 TABLE orgs row_count expected=6 actual=6 PASS
-TABLE orgs max_updated_at expected=2026-11-12T01:39:10Z actual=2026-11-12T01:39:10Z PASS
-TABLE orgs head_hash expected=sha256:61303dbc863dc6710229285fadd377afb8f220f6f2da48d24c84147fd319e91a actual=sha256:61303dbc863dc6710229285fadd377afb8f220f6f2da48d24c84147fd319e91a PASS
+TABLE orgs max_updated_at expected=2026-11-12T04:24:14Z actual=2026-11-12T04:24:14Z PASS
+TABLE orgs head_hash expected=sha256:5a434d6034f6d16ec29cf310c77c0006a963c76edc0e94bc5558c7f797df74f3 actual=sha256:5a434d6034f6d16ec29cf310c77c0006a963c76edc0e94bc5558c7f797df74f3 PASS
 TABLE sites row_count expected=8 actual=8 PASS
-TABLE sites max_updated_at expected=2026-11-22T03:39:10Z actual=2026-11-22T03:39:10Z PASS
-TABLE sites head_hash expected=sha256:5bbaa8464691b4065d61b9199aa2c9559f36dc9321339d62d05706e650b3bcee actual=sha256:5bbaa8464691b4065d61b9199aa2c9559f36dc9321339d62d05706e650b3bcee PASS
+TABLE sites max_updated_at expected=2026-11-22T06:24:14Z actual=2026-11-22T06:24:14Z PASS
+TABLE sites head_hash expected=sha256:cc1bcb6ac5fa45741ecad99eb55c3d27db54b4fbbef1b2ae18dd287910b0914d actual=sha256:cc1bcb6ac5fa45741ecad99eb55c3d27db54b4fbbef1b2ae18dd287910b0914d PASS
 TABLE members row_count expected=40 actual=40 PASS
-TABLE members max_updated_at expected=2026-12-02T05:39:10Z actual=2026-12-02T05:39:10Z PASS
-TABLE members head_hash expected=sha256:9faa760434134d238be9b0a0655a77e81c55349d5aee239b6857cb65c9c436c5 actual=sha256:9faa760434134d238be9b0a0655a77e81c55349d5aee239b6857cb65c9c436c5 PASS
+TABLE members max_updated_at expected=2026-12-02T08:24:14Z actual=2026-12-02T08:24:14Z PASS
+TABLE members head_hash expected=sha256:315ba39a50ddd6ac22011658fb7bfb2df8294ac08b4bd5ee1ac06c8fa95923ca actual=sha256:315ba39a50ddd6ac22011658fb7bfb2df8294ac08b4bd5ee1ac06c8fa95923ca PASS
 TABLE resources row_count expected=25 actual=25 PASS
-TABLE resources max_updated_at expected=2026-12-04T05:39:10Z actual=2026-12-04T05:39:10Z PASS
-TABLE resources head_hash expected=sha256:c32770c81de0f6da1d0c4c2ed16302c295c1f63e7f986ed45b35c33b85a51165 actual=sha256:c32770c81de0f6da1d0c4c2ed16302c295c1f63e7f986ed45b35c33b85a51165 PASS
+TABLE resources max_updated_at expected=2026-12-04T08:24:14Z actual=2026-12-04T08:24:14Z PASS
+TABLE resources head_hash expected=sha256:268b74d8df9badaa9d28b9fa55536d0cd9df29ef582ad9979c996c5be0d0b830 actual=sha256:268b74d8df9badaa9d28b9fa55536d0cd9df29ef582ad9979c996c5be0d0b830 PASS
 TABLE deals row_count expected=30 actual=30 PASS
-TABLE deals max_updated_at expected=2026-12-06T05:39:10Z actual=2026-12-06T05:39:10Z PASS
-TABLE deals head_hash expected=sha256:a06fb44e04e2dfe6e2f2704b9395bd7afb7aea8c373292b7c4928439b76690e9 actual=sha256:a06fb44e04e2dfe6e2f2704b9395bd7afb7aea8c373292b7c4928439b76690e9 PASS
+TABLE deals max_updated_at expected=2026-12-06T08:24:14Z actual=2026-12-06T08:24:14Z PASS
+TABLE deals head_hash expected=sha256:70d8472f24efc7442e163d3ea4f1adfc8bc48ec182a6df747106b6f449eec055 actual=sha256:70d8472f24efc7442e163d3ea4f1adfc8bc48ec182a6df747106b6f449eec055 PASS
 TABLE knowledge_docs row_count expected=20 actual=20 PASS
-TABLE knowledge_docs max_updated_at expected=2026-12-07T05:39:10Z actual=2026-12-07T05:39:10Z PASS
-TABLE knowledge_docs head_hash expected=sha256:908b014ae326b858d10c70646606fcde5c08a82644c91be158f984527bb8120d actual=sha256:908b014ae326b858d10c70646606fcde5c08a82644c91be158f984527bb8120d PASS
+TABLE knowledge_docs max_updated_at expected=2026-12-07T08:24:14Z actual=2026-12-07T08:24:14Z PASS
+TABLE knowledge_docs head_hash expected=sha256:de221db86fb6066f4f9c5ee1678029d62f65e2248549cb26eb43f932f9401aaa actual=sha256:de221db86fb6066f4f9c5ee1678029d62f65e2248549cb26eb43f932f9401aaa PASS
 TABLE audit_events row_count expected=1200 actual=1200 PASS
-TABLE audit_events max_updated_at expected=2026-12-08T05:39:10Z actual=2026-12-08T05:39:10Z PASS
-TABLE audit_events head_hash expected=sha256:9708862f0f84220a4e321272fbf40e7fd5cac94ef31086aff8061626d56a4554 actual=sha256:9708862f0f84220a4e321272fbf40e7fd5cac94ef31086aff8061626d56a4554 PASS
+TABLE audit_events max_updated_at expected=2026-12-08T08:24:14Z actual=2026-12-08T08:24:14Z PASS
+TABLE audit_events head_hash expected=sha256:aa28f5477a7178c4a32aa85d64dfa80ba400df810f4856eb698e5f0fa3aa87ec actual=sha256:aa28f5477a7178c4a32aa85d64dfa80ba400df810f4856eb698e5f0fa3aa87ec PASS
 TABLE ai_tools row_count expected=8 actual=8 PASS
-TABLE ai_tools max_updated_at expected=2026-12-09T03:39:10Z actual=2026-12-09T03:39:10Z PASS
-TABLE ai_tools head_hash expected=sha256:72de824762da10548436809ad18409830b98acd3042134d18971b67fa13eabf0 actual=sha256:72de824762da10548436809ad18409830b98acd3042134d18971b67fa13eabf0 PASS
+TABLE ai_tools max_updated_at expected=2026-12-09T06:24:14Z actual=2026-12-09T06:24:14Z PASS
+TABLE ai_tools head_hash expected=sha256:e7a60f1e73e8235e3a3504663f6447723200c29658133537341ed6bb07b27f73 actual=sha256:e7a60f1e73e8235e3a3504663f6447723200c29658133537341ed6bb07b27f73 PASS
 FAILED_TABLES: -
 CLOUD_RESTORE_ENTRY: pitr_restore.py --backend cloud (default)
 CLOUD_API: rds:RestoreDBInstanceToPointInTime
 CLOUD_API_ENDPOINT: https://rds.example.invalid
-CLOUD_API_REQUEST: {"db_instance_identifier": "cloud-073921", "region": "cn-north-test-1", "deletion_protection": false, "api_endpoint": "https://rds.example.invalid", "bastion_cidr": ["10.20.5.0/24"], "restore_to_time": "2026-12-12T07:39:19Z"}
-CLOUD_API_RESPONSE: {"db_instance_identifier": "cloud-073921", "status": "available", "simulated": true, "endpoint": {"address": "cloud-073921.cn-north-test-1.example.internal", "port": 5432}, "security_group": {"security_group_name": "sg-cloud-073921", "region": "cn-north-test-1", "policy": "bastion-only", "ingress": [{"cidr": "10.20.5.0/24", "proto": "tcp", "port": 5432}], "egress": []}, "data_plane": "postgres16-native"}
+CLOUD_API_REQUEST: {"db_instance_identifier": "cloud-102417", "region": "cn-north-test-1", "deletion_protection": false, "publicly_accessible": false, "api_endpoint": "https://rds.example.invalid", "bastion_cidr": ["10.20.5.0/24"], "restore_to_time": "2026-12-12T10:24:16Z"}
+CLOUD_API_RESPONSE: {"db_instance_identifier": "cloud-102417", "status": "available", "simulated": true, "publicly_accessible": false, "public_ip": null, "endpoint": {"address": "cloud-102417.cn-north-test-1.example.internal", "port": 5432}, "security_group": {"security_group_name": "sg-cloud-102417", "region": "cn-north-test-1", "policy": "bastion-only", "ingress": [{"cidr": "10.20.5.0/24", "proto": "tcp", "port": 5432}], "egress": []}, "data_plane": "postgres16-native"}
 CLOUD_API_BASTION_CIDR: 10.20.5.0/24
 CLOUD_SG_INGRESS: [{"cidr": "10.20.5.0/24", "proto": "tcp", "port": 5432}]
 CLOUD_UNDERLYING: postgres16-native
-INSTANCE: cloud-073921
-TARGET_TIME_BEIJING: 2026-12-12T15:39:19.276125+08:00
+INSTANCE: cloud-102417
+TARGET_TIME_BEIJING: 2026-12-12T18:24:16.092946+08:00
 VERDICT: PASS (8/8 tables)
-CREATE_ELAPSED_SECONDS: 31.002
+CREATE_ELAPSED_SECONDS: 4.352
 CLOUD_CREATE_EXIT=0
 
-ELAPSED_SECONDS=31.229
+ELAPSED_SECONDS=4.407
 EXIT=0

@@ -147,10 +147,15 @@ data 目录并退出 3，实例不会起来。生成的 `pg_hba.conf`/`postgresq
 ## 诚实声明（mock 面）
 
 * 默认入口已经改成云 API：`pitr_restore.sh --env test ...` 走
-  `ops/restore/rlib/providers/cloud_stub.py` 的控制面接口桩，本环境没有云账号凭证，
-  所以没有云控制台截图；控制面契约、真实数据面与安全组回读见证据 83–87。
-  API 响应同时记录 `publicly_accessible: false`、`public_ip: null`；安全组只有堡垒机网段
-  `tcp/5432` 一条 ingress、egress 空，“只含堡垒机网段”是唯一放行来源，不是不监听端口。
+  `ops/restore/rlib/providers/cloud_stub.py` 的控制面适配器；控制面契约、真实数据面与
+  安全组回读见证据 83–87。API 响应同时记录 `publicly_accessible: false`、
+  `public_ip: null`；安全组只有堡垒机网段 `tcp/5432` 一条 ingress、egress 空，
+  “只含堡垒机网段”是唯一放行来源，不是不监听端口。
+* 另有真实阿里云 OpenAPI 取证（账号 1087093180530105，cn-chengdu）：实际创建 VPC/交换机/
+  安全组，`DescribeSecurityGroupAttribute` 回读 ingress 唯一来源为堡垒段，随后删除资源；
+  但该账号余额不足（`InvalidAccountStatus.NotEnoughBalance`），未能开实例，故安全组
+  未绑定实例。原文见 `docs/evidence/cloudapi-20261212/`，截图 `screenshots/92-cloudapi-sg.png`；
+  这是账户额度限制，不是实现限制。
 * `RESTORE_CLOUD_UNDERLYING=postgres` 时，接口桩在 `_create_backend()` 里调用同一个
   `LocalPgProvider._provision()` 拉起真实 PG16 实例并回放 WAL；生产只替换
   `cloud_stub` 的 `_create_backend`/`_delete_backend`/`delete_command` 三处为厂商 SDK，

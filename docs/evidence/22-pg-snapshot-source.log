@@ -1,16 +1,16 @@
-$ python ops/restore/snapshot_source.py --instance source --backend postgres --out var/drill/native/snapshot.json --state-dir var/drill/native/state --backup-dir var/drill/native/backups
+$ python ops/restore/snapshot_source.py --instance source --backend postgres --out var/drill/r31final/snapshot.json --state-dir var/drill/r31final/state --backup-dir var/drill/r31final/backups
 
-SNAPSHOT_WRITTEN: var/drill/native/snapshot.json
-SNAPSHOT_ID: 9bf61877ce19478d
-SNAPSHOT_CAPTURED_AT: 2026-12-12T07:41:19Z
-TABLE orgs rows=6 max_updated_at=2026-11-12T01:41:09Z head_hash=sha256:8d9ecb591bdb946c
-TABLE sites rows=8 max_updated_at=2026-11-22T03:41:09Z head_hash=sha256:e61b41c3c17e261a
-TABLE members rows=40 max_updated_at=2026-12-02T05:41:09Z head_hash=sha256:8b737c4228a00989
-TABLE resources rows=25 max_updated_at=2026-12-04T05:41:09Z head_hash=sha256:6bbf105b5c7f4be9
-TABLE deals rows=30 max_updated_at=2026-12-06T05:41:09Z head_hash=sha256:f3d9391175d1b9b0
-TABLE knowledge_docs rows=20 max_updated_at=2026-12-07T05:41:09Z head_hash=sha256:5147a9fc6805bd1d
-TABLE audit_events rows=1200 max_updated_at=2026-12-08T05:41:09Z head_hash=sha256:8649c6a5ab55a202
-TABLE ai_tools rows=8 max_updated_at=2026-12-09T03:41:09Z head_hash=sha256:172a2b1b8c1679a3
+SNAPSHOT_WRITTEN: var/drill/r31final/snapshot.json
+SNAPSHOT_ID: ab5752876d404b0d
+SNAPSHOT_CAPTURED_AT: 2026-12-12T10:02:19Z
+TABLE orgs rows=6 max_updated_at=2026-11-12T04:02:15Z head_hash=sha256:f15a4cf6f3a01505
+TABLE sites rows=8 max_updated_at=2026-11-22T06:02:15Z head_hash=sha256:1b6101c09dec51da
+TABLE members rows=40 max_updated_at=2026-12-02T08:02:15Z head_hash=sha256:7502c96be046d0ce
+TABLE resources rows=25 max_updated_at=2026-12-04T08:02:15Z head_hash=sha256:08e29ccd48c07f53
+TABLE deals rows=30 max_updated_at=2026-12-06T08:02:15Z head_hash=sha256:0121ad9d17038b3e
+TABLE knowledge_docs rows=20 max_updated_at=2026-12-07T08:02:15Z head_hash=sha256:be589a47a764347a
+TABLE audit_events rows=1200 max_updated_at=2026-12-08T08:02:15Z head_hash=sha256:10adeef47854bf85
+TABLE ai_tools rows=8 max_updated_at=2026-12-09T06:02:15Z head_hash=sha256:9832079d7061cc36
 
-ELAPSED_SECONDS=0.721
+ELAPSED_SECONDS=0.438
 EXIT=0

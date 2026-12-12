@@ -1,7 +1,7 @@
 {
-  "instance": "cloud-073921",
+  "instance": "cloud-102417",
   "backend": "cloud",
-  "generated_at": "2026-12-12T07:39:31Z",
+  "generated_at": "2026-12-12T10:24:18Z",
   "policy": "bastion-only",
   "allowed_cidrs": [
     "10.20.5.0/24"
@@ -12,7 +12,7 @@
   ],
   "pg_hba_fragment": "# --- restore drill: bastion-only access (managed by ops/restore) ---\n# every entry below is generated from the drill whitelist\nhost    all         all         10.20.5.0/24        scram-sha-256\n# --- end of restore drill fragment ---\n",
   "security_group": {
-    "security_group_name": "sg-cloud-073921",
+    "security_group_name": "sg-cloud-102417",
     "region": "cn-north-test-1",
     "policy": "bastion-only",
     "ingress": [

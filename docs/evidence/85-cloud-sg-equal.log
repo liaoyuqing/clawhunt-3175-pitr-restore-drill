@@ -1,15 +1,15 @@
 $ python scripts/cloud_sg_check.py --api docs/evidence/cloud-api.json --whitelist docs/evidence/cloud-whitelist.json --export docs/evidence/cloud-sg-export.json
 
-API_SECURITY_GROUP: {"egress": [], "ingress": [{"cidr": "10.20.5.0/24", "port": 5432, "proto": "tcp"}], "policy": "bastion-only", "region": "cn-north-test-1", "security_group_name": "sg-cloud-073921"}
-WHITELIST_SECURITY_GROUP: {"egress": [], "ingress": [{"cidr": "10.20.5.0/24", "port": 5432, "proto": "tcp"}], "policy": "bastion-only", "region": "cn-north-test-1", "security_group_name": "sg-cloud-073921"}
+API_SECURITY_GROUP: {"egress": [], "ingress": [{"cidr": "10.20.5.0/24", "port": 5432, "proto": "tcp"}], "policy": "bastion-only", "region": "cn-north-test-1", "security_group_name": "sg-cloud-102417"}
+WHITELIST_SECURITY_GROUP: {"egress": [], "ingress": [{"cidr": "10.20.5.0/24", "port": 5432, "proto": "tcp"}], "policy": "bastion-only", "region": "cn-north-test-1", "security_group_name": "sg-cloud-102417"}
 WHITELIST_SG_SOURCE: cloud API response (POST /instances)
 SG_EQUAL: 1
 SG_POLICY: bastion-only
 SG_INGRESS_COUNT: 1
 SG_INGRESS: tcp/5432 10.20.5.0/24
-EXPORT: docs\evidence\cloud-sg-export.json
+EXPORT: docs/evidence/cloud-sg-export.json
 SG_WORLD_OPEN: 0
 RESULT: PASS
 
-ELAPSED_SECONDS=0.143
+ELAPSED_SECONDS=0.032
 EXIT=0

@@ -1,9 +1,24 @@
-$ python -m pytest tests -ra
+﻿$ python -m pytest tests -ra
 
-..............................................s...............           [100%]
+python : C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\pytest_asyncio\plugin.py:306: PytestDeprecationWarning:
+ The configuration option "asyncio_default_fixture_loop_scope" is unset.
+At line:1 char:355
++ ... N='C:\pgsql16\bin'; cd 'X:\'; python -m pytest tests -ra 2>&1 | Tee-O ...
++                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (C:\Users\Admini...cope" is unset.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio wil
+l default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly i
+n order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "pack
+age", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+..........................................s....................          [100%]
 =========================== short test summary info ===========================
-SKIPPED [1] tests\test_drill_kit.py:1080: native WAL PITR needs a PostgreSQL 16 source: set RESTORE_PG_ARCHIVE_DIR and RESTORE_PG_BIN_DIR, then run ops/restore/pg_native_drill.py
-61 passed, 1 skipped in 31.64s
+SKIPPED [1] tests\test_drill_kit.py:1086: native WAL PITR needs a PostgreSQL 16 source: set RESTORE_PG_ARCHIVE_DIR and RESTORE_PG_BIN_DIR, then run ops/restore/pg_native_drill.py
+62 passed, 1 skipped in 26.30s
 
-ELAPSED_SECONDS=32.306
+ELAPSED_SECONDS=26.3
 EXIT=0
+

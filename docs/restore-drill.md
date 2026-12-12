@@ -303,9 +303,8 @@ python scripts/capture_live_whitelist.py --instance <DRILL> \
 `screenshots/78-ac3-live-instance.png`（页头写明“pitr_restore --bastion-cidr 自动写入”）。
 
 没有 PG16 时脚本打印 `LIVE_WHITELIST_PREFLIGHT: FAIL` 与安装/`RESTORE_PG_BIN_DIR` 指引，
-退出码 2，**不生成截图**；它不会用 mock 图代替真实实例。本环境没有云账号凭证，
-因此没有云控制台截图；按依赖条款用“接口桩 + 真实实例 pg_hba”取证：默认路径的请求/响应、
-安全组回读见 83/85/86/87，实例内 HBA 见 84/78，云控制面接口桩演示见 72/73。
+退出码 2，**不生成截图**；它不会用 mock 图代替真实实例。默认路径的请求/响应、安全组回读见
+83/85/86/87，实例内 HBA 见 84/78，云控制面接口桩演示见 72/73；真实阿里云 OpenAPI 取证见 10.4。
 
 ### 10.3 安全组来自 API 响应（AC3 主证据）
 
@@ -340,6 +339,27 @@ python scripts/check_security_group.py --export docs/evidence/cloud-sg-export.js
   尺寸与字节数。这是 AC3 首图：**看到的就是 API 响应/回读本身**，不是本机 hba 或手绘。
 
 `--keep` 可保留临时实例供人工复核，默认删除。
+
+### 10.4 真实阿里云 OpenAPI 的安全组取证（AC3 云侧补证）
+
+账号 `1087093180530105`（cn-chengdu）在 2026-12-12 用真实签名请求完成一轮创建→回读→删除：
+
+| 步骤 | 资源 / 结果 |
+| --- | --- |
+| `CreateVpc` 10.20.0.0/16 | `vpc-2vcpspjbw3hz6kmx2d0ia` |
+| `CreateVSwitch` 10.20.5.0/24 | `vsw-2vcmtxxh98fnekjqdngbo`（堡垒机网段） |
+| `CreateSecurityGroup` | `sg-2vcerzwurqu5hgavxu5c`，名称 `clawhunt-3175-bastion-only` |
+| `AuthorizeSecurityGroup` | tcp 5432/5432 ← 10.20.5.0/24，Priority 1 |
+| `DescribeSecurityGroupAttribute` | **ingress 仅 1 条**、无 `0.0.0.0/0`、`NicType=intranet`；规则 id `sgr-2vcepb0ofrxpqt53c9lv` |
+| `RunInstances` | 400 `OperationDenied` → 403 `InvalidAccountStatus.NotEnoughBalance`（余额不足，未开实例） |
+| 删除 | SecurityGroup / VSwitch / VPC 均 200，账号恢复原状 |
+
+原文见 `docs/evidence/cloudapi-20261212/01`–`09` 与 README，响应渲染见
+`docs/evidence/screenshots/92-cloudapi-sg.png`（1180x700 / 115936 字节）。如实边界：安全组
+未绑定实例是账号额度限制（`NotEnoughBalance`），不是实现限制；真实 PG16 恢复链在另一台
+ECS 上完成（`docs/evidence/ecs-20261212/`），两者相互独立。接入真实云仍只换
+`cloud_stub.py` 的 `_create_backend`/`_delete_backend`/`delete_command` 三处，或把
+`--cloud-endpoint` 指向官方 OpenAPI endpoint。
 
 ## 11. 逻辑 dump 容器与口令文件
 

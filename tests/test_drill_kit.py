@@ -638,21 +638,27 @@ def test_key_file_is_owner_only_and_the_guard_refuses_loose_permissions(tmp_path
 
 def test_logical_restore_refuses_a_mislabelled_custom_object(drill):
     """A .dump.enc that holds SQLite bytes must not reach pg_restore."""
-    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    # Use a synthetic date: test ordering must not replace the real daily object
+    # that test_logical_restore_round_trip restores.
+    day = "1999-01-01"
     bucket = drill["backups"] / "bucket" / "test"
     bucket.mkdir(parents=True, exist_ok=True)
-    (bucket / ("pg-dump-" + day + ".dump.enc")).write_bytes(
+    object_path = bucket / ("pg-dump-" + day + ".dump.enc")
+    object_path.write_bytes(
         encrypt_bytes(b"SQLite format 3\x00" + b"x" * 32, DUMP_PASS))
     key_file = drill["root"] / "dump.key"
     keys.write_key_file(key_file, DUMP_PASS)
-    with pytest.raises(BackendError):
-        quiet(logical_restore.main, [
-            "--env", "test", "--date", day,
-            "--new-instance-name", "drill-mislabelled",
-            "--key-file", str(key_file),
-            "--state-dir", str(drill["state"]),
-            "--backup-dir", str(drill["backups"]),
-        ])
+    try:
+        with pytest.raises(BackendError):
+            quiet(logical_restore.main, [
+                "--env", "test", "--date", day,
+                "--new-instance-name", "drill-mislabelled",
+                "--key-file", str(key_file),
+                "--state-dir", str(drill["state"]),
+                "--backup-dir", str(drill["backups"]),
+            ])
+    finally:
+        object_path.unlink(missing_ok=True)
 
 
 def test_wrong_passphrase_cannot_decrypt():

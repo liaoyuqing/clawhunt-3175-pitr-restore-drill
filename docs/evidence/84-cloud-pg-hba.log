@@ -1,28 +1,28 @@
-$ python scripts/capture_live_whitelist.py --instance cloud-073921 --work var/drill/cloud-native --state-dir var/drill/cloud-native/state --backup-dir var/drill/cloud-native/backups --archive-dir var/drill/cloud-native/wal --out-png docs/evidence/screenshots/84-cloud-pg-hba.png
+$ python scripts/capture_live_whitelist.py --instance cloud-102417 --work var/drill/cloud-native --state-dir var/drill/cloud-native/state --backup-dir var/drill/cloud-native/backups --archive-dir var/drill/cloud-native/wal --out-png docs/evidence/screenshots/84-cloud-pg-hba.png
 
-PG_BIN_DIR: C:\pgsql16\bin
-OK   initdb: initdb (PostgreSQL) 16.4
-OK   pg_ctl: pg_ctl (PostgreSQL) 16.4
-OK   pg_basebackup: pg_basebackup (PostgreSQL) 16.4
-OK   psql: psql (PostgreSQL) 16.4
-OK   pg_dump: pg_dump (PostgreSQL) 16.4
-OK   pg_restore: pg_restore (PostgreSQL) 16.4
+PG_BIN_DIR: /opt/pg16/bin
+OK   initdb: initdb (PostgreSQL) 16.16
+OK   pg_ctl: pg_ctl (PostgreSQL) 16.16
+OK   pg_basebackup: pg_basebackup (PostgreSQL) 16.16
+OK   psql: psql (PostgreSQL) 16.16
+OK   pg_dump: pg_dump (PostgreSQL) 16.16
+OK   pg_restore: pg_restore (PostgreSQL) 16.16
 ENV RESTORE_PG_HOST: 127.0.0.1
-ENV RESTORE_PG_PORT: 5433
-ENV RESTORE_PG_USER: postgres
-ENV RESTORE_PG_BIN_DIR: C:\pgsql16\bin
+ENV RESTORE_PG_PORT: (unset)
+ENV RESTORE_PG_USER: (unset)
+ENV RESTORE_PG_BIN_DIR: (unset)
 ENV RESTORE_PG_ARCHIVE_DIR: (unset)
 PREFLIGHT: OK
-SCREENSHOT_SIZE: 1180x490
-SCREENSHOT_BYTES: 24560
-SCREENSHOT_SHA256: ef27a8add5ffcbcd438b72ba161418186b54f5435eb2400863e00edfdd64d276
+SCREENSHOT_SIZE: 1180x495
+SCREENSHOT_BYTES: 77319
+SCREENSHOT_SHA256: 9056975cba984c2aa537c2101b81e48c716d8774e3742e0a897dc8e0229cd59f
 # AC3 live whitelist evidence: whitelist written by pitr_restore --bastion-cidr
 # real PostgreSQL 16 instance, not a mock and not a hand-edited pg_hba.conf
-INSTANCE_SOURCE: reused pitr_restore-created instance cloud-073921
-INSTANCE: cloud-073921
-PORT: 5435
-PG_HBA_FILE: var/drill/cloud-native/state/instances/cloud-073921/data/pg_hba.conf
-WHITELIST_JSON: var/drill/cloud-native/state/instances/cloud-073921/whitelist.json
+INSTANCE_SOURCE: reused pitr_restore-created instance cloud-102417
+INSTANCE: cloud-102417
+PORT: 5434
+PG_HBA_FILE: var/drill/cloud-native/state/instances/cloud-102417/data/pg_hba.conf
+WHITELIST_JSON: var/drill/cloud-native/state/instances/cloud-102417/whitelist.json
 HBA_WRITTEN_BY: pitr_restore --bastion-cidr (before the server started)
 HBA_GATE_BEFORE_START: {'where': 'before-start', 'host_rules': 3, 'bastion_host_rules': 1, 'loopback_host_rules': 2, 'bastion': '10.20.5.0/24', 'host_address': '10.20.5.0/24', 'host_method': 'scram-sha-256', 'local_rules': 1, 'world_open': 0, 'weak_auth_lines': 0, 'verified': True}
 HBA_GATE_AFTER_START: {'where': 'after-start', 'host_rules': 3, 'bastion_host_rules': 1, 'loopback_host_rules': 2, 'bastion': '10.20.5.0/24', 'host_address': '10.20.5.0', 'host_method': 'scram-sha-256', 'local_rules': 0, 'world_open': 0, 'weak_auth_lines': 0, 'verified': True}
@@ -41,11 +41,11 @@ host	all	all	10.20.5.0/24		scram-sha-256
 PG_HBA_FRAGMENT_END
 
 QUERY: select rule_number, type, database, user_name, address, netmask, auth_method from pg_hba_file_rules where type = 'host' order by rule_number;
-HBA_FILE_SHOWN: var/drill/cloud-native/state/instances/cloud-073921/data/pg_hba.conf
+HBA_FILE_SHOWN: var/drill/cloud-native/state/instances/cloud-102417/data/pg_hba.conf
 
 PSQL_OUTPUT_START
 SQL> SHOW hba_file;
-var/drill/cloud-native/state/instances/cloud-073921/data/pg_hba.conf
+var/drill/cloud-native/state/instances/cloud-102417/data/pg_hba.conf
 SQL> select rule_number, type, database, user_name, address, netmask, auth_method from pg_hba_file_rules where type = 'host' order by rule_number;
 2|host|{all}|{all}|127.0.0.1|255.255.255.255|scram-sha-256
 3|host|{all}|{all}|::1|ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff|scram-sha-256
@@ -64,14 +64,14 @@ ASSERT_ALL_HOST_RULES_SCRAM: PASS
 ASSERT_NO_WORLD_OPEN: PASS
 ASSERT_WHITELIST_JSON_AGREES: PASS
 SCREENSHOT: docs/evidence/screenshots/84-cloud-pg-hba.png
-SCREENSHOT_SIZE: 1180x490
-SCREENSHOT_BYTES: 24560
-SCREENSHOT_SHA256: ef27a8add5ffcbcd438b72ba161418186b54f5435eb2400863e00edfdd64d276
+SCREENSHOT_SIZE: 1180x495
+SCREENSHOT_BYTES: 77319
+SCREENSHOT_SHA256: 9056975cba984c2aa537c2101b81e48c716d8774e3742e0a897dc8e0229cd59f
 RESULT: PASS
 EXIT=0
 
 RESULT: PASS
 EXIT=0
 
-ELAPSED_SECONDS=6.113
+ELAPSED_SECONDS=2.483
 EXIT=0

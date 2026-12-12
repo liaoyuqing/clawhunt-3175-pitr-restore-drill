@@ -1,0 +1,25 @@
+# backend=postgres
+# work=var/drill/native
+# source=var/drill/native/source
+# archive=var/drill/archive
+# instances=var/drill/native/state/instances
+# port=auto (initdb picks a free port, not 5433)
+
+$ python scripts/pg_native_source.py --work var/drill/native --bin-dir /opt/pg16/bin --archive-dir var/drill/archive --port 5499
+
+INITDB_SOURCE: var/drill/native/source/data
+INITDB_MODE: fresh
+PORT: 5499
+PGPASS_FILE: var/drill/pgpass/source.pgpass (0600 libpq pgpass, value never logged)
+INITDB_PWFILE_REMOVED: 1
+SOURCE_PORT: 5499
+SOURCE_DATA: var/drill/native/source/data
+WAL_ARCHIVE: var/drill/archive
+SERVER: pg_ctl (PostgreSQL) 16.16
+SOURCE_DB: restore_drill_test_source
+SOURCE_ROWS: 1337
+BOOTSTRAP_SECONDS: 1.187
+SOURCE_STATUS: started
+
+ELAPSED_SECONDS=1.349
+EXIT=0

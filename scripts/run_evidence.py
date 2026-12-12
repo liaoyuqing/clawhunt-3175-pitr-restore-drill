@@ -540,7 +540,7 @@ def drill_record(sqlite_run, pg_run, fc_run=None, cloud_run=None):
                  + " tcp/5432（来自 API 响应）"))
         add(row("恢复动作", str(rec["total_seconds"]) + " 秒 = copy "
                  + str(rec["copy_seconds"]) + " + start " + str(rec["start_seconds"])
-                 + " + promote " + str(rec["promote_wait_seconds"])))
+                 + " + pause " + str(rec["pause_seconds"])))
         add(row("脚本内", str(csum["duration_seconds"]) + " 秒"))
         add(row("创建到删除", str(cloud_run["elapsed"]) + " 秒"))
         add("")
@@ -576,7 +576,7 @@ def drill_record(sqlite_run, pg_run, fc_run=None, cloud_run=None):
     add("| docs/evidence/74-kek-policy.log | 无默认 KEK、仓库内路径拒绝、KMS 优先 |")
     add("| docs/evidence/71-sg-drift.log | 安全组导出 PASS + DRIFT 反例 |")
     add("| docs/evidence/72-cloud-api.log | mock 云 API 接口桩：创建/回读/删除 |")
-    add("| docs/evidence/77-offline-pitr-selftest.log | 离线编排层自检：manifest/参数/配置/promote/删除 |")
+    add("| docs/evidence/77-offline-pitr-selftest.log | 离线编排层自检：manifest/参数/配置/pause/删除 |")
     add("| docs/evidence/88-cloud-offline-cli.log | 零依赖端到端：cloud CLI（underlying=sqlite）创建→PASS→FAIL→删除 |")
     add("| docs/evidence/81-config-perms.log | 生成的配置 0600/属主专属 |")
     add("| docs/evidence/82-no-secret-in-config.log | 配置文件口令赋值扫描 0 命中 |")

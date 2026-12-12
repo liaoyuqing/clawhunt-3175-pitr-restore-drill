@@ -1,10 +1,10 @@
 $ python scripts/check_security_group.py --export docs/evidence/cloud-sg-export.json --expected docs/evidence/cloud-whitelist.json
 
 CHECK: export
-EXPORT: docs\evidence\cloud-sg-export.json
-EXPECTED: docs\evidence\cloud-whitelist.json
+EXPORT: docs/evidence/cloud-sg-export.json
+EXPECTED: docs/evidence/cloud-whitelist.json
 SG_COUNT: 1
-SG_IDS: sg-cloud-073921
+SG_IDS: sg-cloud-102417
 EXPECTED_RULES: 1
 OBSERVED_RULES: 1
 EXPECTED_RULE: tcp/5432 10.20.5.0/24
@@ -12,5 +12,5 @@ MATCHED_RULES: 1
 DRIFT_COUNT: 0
 SECURITY_GROUP_RESULT: PASS
 
-ELAPSED_SECONDS=0.151
+ELAPSED_SECONDS=0.034
 EXIT=0
