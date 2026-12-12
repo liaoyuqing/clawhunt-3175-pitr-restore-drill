@@ -1,0 +1,70 @@
+{
+  "operation": "pitr_restore",
+  "env": "test",
+  "backend": "cloud",
+  "instance": "cloud-061845",
+  "target_time": {
+    "requested": "2026-12-12T06:18:43Z",
+    "utc": "2026-12-12T06:18:43Z",
+    "beijing": "2026-12-12T14:18:43+08:00",
+    "input": "2026-12-12T14:18:43.575902+08:00"
+  },
+  "base_backup": "base-20261212T061821Z",
+  "base_time": "2026-12-12T06:18:42Z",
+  "dry_run": false,
+  "dsn_masked": "postgresql://drill_user:***@cloud-061845.cn-north-test-1.example.internal:5432/cloud-061845",
+  "whitelist": {
+    "allowed_cidrs": [
+      "10.20.5.0/24"
+    ],
+    "policy": "bastion-only",
+    "security_group": "sg-cloud-061845"
+  },
+  "status": "created",
+  "whitelist_file": "var\\drill\\cloud-native\\state\\instances\\cloud-061845\\whitelist.json",
+  "duration_seconds": 6.214,
+  "recovery": {
+    "mode": "native_wal",
+    "mechanism": "base backup + archived WAL replay to recovery_target_time",
+    "base_id": "base-20261212T061821Z",
+    "target_time": "2026-12-12T06:18:43Z",
+    "copy_seconds": 1.469,
+    "start_seconds": 1.407,
+    "promote_wait_seconds": 1.406,
+    "replay_seconds": 2.813,
+    "total_seconds": 4.282,
+    "in_recovery_after_start": false,
+    "recovered_at": "2026-12-12T06:18:51Z",
+    "server_version": "pg_ctl (PostgreSQL) 16.4",
+    "recovery_log": "recovery.log",
+    "recovery_lines": 8,
+    "whitelist_gate": {
+      "before_start": {
+        "where": "before-start",
+        "host_rules": 3,
+        "bastion_host_rules": 1,
+        "loopback_host_rules": 2,
+        "bastion": "10.20.5.0/24",
+        "host_address": "10.20.5.0/24",
+        "host_method": "scram-sha-256",
+        "local_rules": 1,
+        "world_open": 0,
+        "weak_auth_lines": 0,
+        "verified": true
+      },
+      "after_start": {
+        "where": "after-start",
+        "host_rules": 3,
+        "bastion_host_rules": 1,
+        "loopback_host_rules": 2,
+        "bastion": "10.20.5.0/24",
+        "host_address": "10.20.5.0",
+        "host_method": "scram-sha-256",
+        "local_rules": 0,
+        "world_open": 0,
+        "weak_auth_lines": 0,
+        "verified": true
+      }
+    }
+  }
+}

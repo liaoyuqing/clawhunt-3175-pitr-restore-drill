@@ -229,8 +229,10 @@ def main(argv=None) -> int:
         if info.get("pgpass"):
             pgpass = Path(info["pgpass"])
             pgpass = pgpass if pgpass.is_absolute() else ROOT / pgpass
-    if not password and pgpass.exists():
-        password = keys.read_pgpass(pgpass)
+    if pgpass.exists():
+        # the freshly initdb'ed source has its own random password; never let a
+        # stale RESTORE_PG_PASSWORD from the caller environment win over it
+        password = keys.read_pgpass(pgpass) or password
     env = dict(os.environ)
     env["PGSSLMODE"] = "disable"
     if password:

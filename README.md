@@ -88,11 +88,13 @@ provider 层把「云控制面」与「数据面」分开，同一套校验逻�
 
 | 后端 | 用途 | 临时实例是什么 |
 | --- | --- | --- |
-| `sqlite`（默认） | 零依赖离线复跑（不是主证据） | `var/restore/instances/<name>/instance.db` |
-| `postgres` | **主证据**：真 PostgreSQL 16 物理 PITR | 新 data 目录 + 新端口，`pg_basebackup` 副本 + 归档 WAL 回放 |
-| `cloud` | **接口占位**，无数据面 | 仅生成计划与资源描述，需 `--allow-simulated` |
+| `cloud`（默认） | **AC1 主路径**：调用云 API 建临时实例；`RESTORE_CLOUD_UNDERLYING=postgres` 时数据面是真实 PG16 回放 | API 响应里的 endpoint + 新 data 目录 + 新端口 |
+| `local` / `postgres` | 不上控制面，直接在本机 PG16 上恢复（同一条 `_provision()`） | 新 data 目录 + 新端口，`pg_basebackup` 副本 + 归档 WAL 回放 |
+| `sqlite` | 零依赖离线复跑（不是主证据） | `var/restore/instances/<name>/instance.db` |
 
-选择方式：`--backend postgres`，或环境变量 `RESTORE_BACKEND`。
+选择方式：默认 `cloud`；`--backend local` 走本机 PG16；`--backend sqlite` 只做离线 demo；
+或环境变量 `RESTORE_BACKEND`。控制面接口桩要求 `--allow-simulated`，并且只有
+`RESTORE_CLOUD_UNDERLYING=postgres` 才挂真实数据面。
 
 **恢复机制（照实写）**：`postgres` 后端走**原生物理 PITR**——`pg_basebackup -X stream` 拍源集群，
 把副本放进新 data 目录，写 `restore_command`（从 `RESTORE_PG_ARCHIVE_DIR` 取归档 WAL）、
@@ -116,8 +118,9 @@ provider 层把「云控制面」与「数据面」分开，同一套校验逻�
 | `ops/restore/rlib/providers/local_pg.py` `_provision()` | 复制基础备份、写 `restore_command`/`recovery_target_time`、promote（已启用） | 云后端换成托管服务的按时间点恢复接口 |
 | `ops/restore/rlib/providers/base.py` `create()` | 物理备份走 `_provision()`，逻辑后端仍 `materialize()` | 云后端返回托管恢复结果，跳过本地 `materialize()` |
 | `ops/restore/rlib/providers/base.py` `supports_wal_recovery()` | `postgres` 返回 `True`，默认 `False` | 云后端同样返回 `True`，记录写「WAL 恢复」 |
-| `ops/restore/rlib/providers/cloud_stub.py` `_create_backend()` | 只记一条 `rds:RestoreDBInstanceToPointInTime` 调用记录 | 真正调托管服务的按时间点恢复接口（该接口本身即 WAL/PITR 恢复） |
-| `_delete_backend()` / `delete_command()` | 删库 / 打印删除命令 | 删实例 / 打印托管服务的删除命令 |
+| `ops/restore/rlib/providers/cloud_stub.py` `_create_backend()` | 记录 `rds:RestoreDBInstanceToPointInTime` 请求/响应、安全组与 endpoint；underlying=postgres 时同时拉起真实数据面 | 换成厂商 SDK 的按时间点恢复调用 |
+| `_delete_backend()` / `delete_command()` | 删数据面实例 + 删 API 记录 / 打印删除命令 | 删托管实例 / 打印厂商删除命令 |
+| `scripts/cloud_sg_check.py` | 校验 whitelist 的 SG 与 API 响应逐字一致，并导出 AWS 形状 | 不改，直接对真实导出用 |
 
 本地已验证：`ops/restore/pg_native_drill.py` 用 PG16 的 `pg_basebackup` + 归档 WAL + `recovery_target_time`
 跑通整条链（主台账见 `docs/evidence/drill-record.md`）。云控制面仍无凭据与 API，故云后端只留契约。
@@ -140,14 +143,15 @@ data 目录并退出 3，实例不会起来。生成的 `pg_hba.conf`/`postgresq
 
 ## 诚实声明（mock 面）
 
-* 云厂商 API 在本单环境不可达。`ops/restore/rlib/providers/cloud_stub.py` 只是
-  控制面**接口契约**（创建/删除/白名单/脱敏连接串），不会真的调用云 API，
-  且没有数据面：对它跑一致性校验会直接报 `backend_error`。
-* 本次实测走的是 `sqlite`（默认）与真实 `postgres` 16.4 两个后端，
-  两者用同一份 Python 校验代码、同一份 `tables.yml`。
-* **主证据是真 PostgreSQL 16 上的演练**（`docs/evidence/20-*`~`23-*`、`28-*`~`29-*`）；
+* 默认入口已经改成云 API：`pitr_restore.sh --env test ...` 走
+  `ops/restore/rlib/providers/cloud_stub.py` 的控制面接口桩，本环境没有云账号凭证，
+  所以没有云控制台截图；控制面契约、真实数据面与安全组回读见证据 83–87。
+* `RESTORE_CLOUD_UNDERLYING=postgres` 时，接口桩在 `_create_backend()` 里调用同一个
+  `LocalPgProvider._provision()` 拉起真实 PG16 实例并回放 WAL；生产只替换
+  `cloud_stub` 的 `_create_backend`/`_delete_backend`/`delete_command` 三处为厂商 SDK，
+  调用形状（`--bastion-cidr`、`--cloud-endpoint`、返回的安全组）不变。
+* 主证据仍是真实 PostgreSQL 16 上的演练（`docs/evidence/83-*`~`87-*`）；
   `sqlite` 只是给「没有 PostgreSQL 的机器」复跑同一套校验口径用，不是主证据。
-* `postgres` 是原生 WAL PITR；`sqlite` 是逻辑回放（仅离线复跑），云后端只有控制面契约。
 * 对象存储同样是本地替身：`backups/bucket/` 代替 backups 桶，
   `logical_restore.py` 从该目录取 `<日期>` 的对象；换成真实对象存储时只替换取对象那一步。
 * 数据集是虚构的（`make_demo_data.py`，固定随机种子），不含任何真实用户数据。
@@ -155,7 +159,9 @@ data 目录并退出 3，实例不会起来。生成的 `pg_hba.conf`/`postgresq
 ## 环境变量
 
 ```text
-RESTORE_BACKEND=sqlite|postgres|cloud
+RESTORE_BACKEND=cloud|local|postgres|sqlite
+RESTORE_CLOUD_UNDERLYING=postgres   # 默认接口桩挂真实 PG16 数据面
+RESTORE_CLOUD_ENDPOINT=https://rds.example.invalid
 RESTORE_STATE_DIR=var/restore          # 临时实例落盘位置
 RESTORE_BACKUP_DIR=backups             # 基础备份与桶镜像
 RESTORE_BASTION_CIDRS=10.20.5.0/24     # 允许的堡垒机网段（逗号分隔）
@@ -215,7 +221,7 @@ python ops/restore/pg_native_drill.py   # ③ 有 PG16 二进制的机器：自�
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志与截图
 # 可选：额外在可达的 PostgreSQL 上复跑（设置 RESTORE_PG_*），并在本机归档机上产真 -Fc：
 # RESTORE_FC_PG_PORT=55433 python scripts/run_evidence.py
-python -m pytest tests -ra              # 55 个用例，54 passed + 1 skipped（带 RESTORE_PG_*）
+python -m pytest tests -ra              # 60 个用例，59 passed + 1 skipped（带 RESTORE_PG_*）
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →

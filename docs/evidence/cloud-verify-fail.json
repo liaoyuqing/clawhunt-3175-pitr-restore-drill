@@ -1,0 +1,192 @@
+{
+  "report_version": 1,
+  "verdict": "FAIL",
+  "summary": {
+    "tables": 8,
+    "passed": 7,
+    "failed": 1
+  },
+  "failed_tables": [
+    "audit_events"
+  ],
+  "tables": [
+    {
+      "name": "orgs",
+      "status": "PASS",
+      "checks": {
+        "row_count": {
+          "expected": 6,
+          "actual": 6,
+          "status": "PASS"
+        },
+        "max_updated_at": {
+          "expected": "2026-11-12T00:18:16Z",
+          "actual": "2026-11-12T00:18:16Z",
+          "status": "PASS"
+        },
+        "head_hash": {
+          "expected": "sha256:48982dcbf027570db06af5ff488ca9c92fd2706a417f5140f64e8afe0aa75f1f",
+          "actual": "sha256:48982dcbf027570db06af5ff488ca9c92fd2706a417f5140f64e8afe0aa75f1f",
+          "status": "PASS"
+        }
+      }
+    },
+    {
+      "name": "sites",
+      "status": "PASS",
+      "checks": {
+        "row_count": {
+          "expected": 8,
+          "actual": 8,
+          "status": "PASS"
+        },
+        "max_updated_at": {
+          "expected": "2026-11-22T02:18:16Z",
+          "actual": "2026-11-22T02:18:16Z",
+          "status": "PASS"
+        },
+        "head_hash": {
+          "expected": "sha256:75b325a17685accab87f3a83dc5c746fe4339c9fe75dc1597c4ad9231c563c8a",
+          "actual": "sha256:75b325a17685accab87f3a83dc5c746fe4339c9fe75dc1597c4ad9231c563c8a",
+          "status": "PASS"
+        }
+      }
+    },
+    {
+      "name": "members",
+      "status": "PASS",
+      "checks": {
+        "row_count": {
+          "expected": 40,
+          "actual": 40,
+          "status": "PASS"
+        },
+        "max_updated_at": {
+          "expected": "2026-12-02T04:18:16Z",
+          "actual": "2026-12-02T04:18:16Z",
+          "status": "PASS"
+        },
+        "head_hash": {
+          "expected": "sha256:2a0c62922ab1edfd13baee5940ef614487544a3f8f08c4346f65c602a093eaa2",
+          "actual": "sha256:2a0c62922ab1edfd13baee5940ef614487544a3f8f08c4346f65c602a093eaa2",
+          "status": "PASS"
+        }
+      }
+    },
+    {
+      "name": "resources",
+      "status": "PASS",
+      "checks": {
+        "row_count": {
+          "expected": 25,
+          "actual": 25,
+          "status": "PASS"
+        },
+        "max_updated_at": {
+          "expected": "2026-12-04T04:18:16Z",
+          "actual": "2026-12-04T04:18:16Z",
+          "status": "PASS"
+        },
+        "head_hash": {
+          "expected": "sha256:abc92e9414a437c5e8733af871f4ca206e95e57b243e67fbbed4d81ba7cbe5c0",
+          "actual": "sha256:abc92e9414a437c5e8733af871f4ca206e95e57b243e67fbbed4d81ba7cbe5c0",
+          "status": "PASS"
+        }
+      }
+    },
+    {
+      "name": "deals",
+      "status": "PASS",
+      "checks": {
+        "row_count": {
+          "expected": 30,
+          "actual": 30,
+          "status": "PASS"
+        },
+        "max_updated_at": {
+          "expected": "2026-12-06T04:18:16Z",
+          "actual": "2026-12-06T04:18:16Z",
+          "status": "PASS"
+        },
+        "head_hash": {
+          "expected": "sha256:2710f89041c93f8c03707fe51c1a9d9a69fee8411a38feda8301350401a394b6",
+          "actual": "sha256:2710f89041c93f8c03707fe51c1a9d9a69fee8411a38feda8301350401a394b6",
+          "status": "PASS"
+        }
+      }
+    },
+    {
+      "name": "knowledge_docs",
+      "status": "PASS",
+      "checks": {
+        "row_count": {
+          "expected": 20,
+          "actual": 20,
+          "status": "PASS"
+        },
+        "max_updated_at": {
+          "expected": "2026-12-07T04:18:16Z",
+          "actual": "2026-12-07T04:18:16Z",
+          "status": "PASS"
+        },
+        "head_hash": {
+          "expected": "sha256:da47db042b40f60e440d8e3ace1ec89350d724c197bb9a140dc4c8e720fc5896",
+          "actual": "sha256:da47db042b40f60e440d8e3ace1ec89350d724c197bb9a140dc4c8e720fc5896",
+          "status": "PASS"
+        }
+      }
+    },
+    {
+      "name": "audit_events",
+      "status": "FAIL",
+      "checks": {
+        "row_count": {
+          "expected": 1200,
+          "actual": 1199,
+          "status": "FAIL"
+        },
+        "max_updated_at": {
+          "expected": "2026-12-08T04:18:16Z",
+          "actual": "2026-12-08T04:18:16Z",
+          "status": "PASS"
+        },
+        "head_hash": {
+          "expected": "sha256:2fd207802a219291d076456e06ca10bcf3d42d18dd0b199b4a3e6a45ed34f2e8",
+          "actual": "sha256:2fd207802a219291d076456e06ca10bcf3d42d18dd0b199b4a3e6a45ed34f2e8",
+          "status": "PASS"
+        }
+      }
+    },
+    {
+      "name": "ai_tools",
+      "status": "PASS",
+      "checks": {
+        "row_count": {
+          "expected": 8,
+          "actual": 8,
+          "status": "PASS"
+        },
+        "max_updated_at": {
+          "expected": "2026-12-09T02:18:16Z",
+          "actual": "2026-12-09T02:18:16Z",
+          "status": "PASS"
+        },
+        "head_hash": {
+          "expected": "sha256:122c837e968f87c5d98645d8e43bc7417b6d551134af881b9e5c79567cf10136",
+          "actual": "sha256:122c837e968f87c5d98645d8e43bc7417b6d551134af881b9e5c79567cf10136",
+          "status": "PASS"
+        }
+      }
+    }
+  ],
+  "generated_at": "2026-12-12T06:19:02Z",
+  "target_instance": "cloud-061845",
+  "backend": "cloud",
+  "readonly": true,
+  "write_allowed": false,
+  "snapshot": {
+    "snapshot_id": "643af0c62604454b",
+    "captured_at": "2026-12-12T06:18:42Z",
+    "instance": "source"
+  }
+}

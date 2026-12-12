@@ -97,28 +97,41 @@ def _abs(path) -> str:
     return text.replace("/", "\\") if os.name == "nt" else text
 
 
+def _sep() -> str:
+    return "\\" if os.name == "nt" else "/"
+
+
+def _relative(from_dir, to_path) -> str:
+    return os.path.relpath(str(to_path), str(from_dir)).replace("/", _sep())
+
+
 def archive_command(archive_dir, data_dir=None) -> str:
     """Return the command that copies one WAL file from pg_wal to the archive.
 
-    The command names both sides with absolute paths: the server's working
-    directory is not part of the contract, so a relative ``%p`` is not used.
+    PostgreSQL runs archive_command with the data directory as its working
+    directory, so when data_dir is known both sides are relative. Relative
+    paths are pure ASCII even under a CJK checkout path, which matters because
+    cmd.exe transcodes the command line through the ANSI code page.
     """
-    target = _abs(archive_dir)
+    sep = _sep()
     if data_dir is None:
-        source = _abs("%p") if os.name != "nt" else "%p"
+        source = "%p" if os.name == "nt" else _abs("%p")
+        dest = _abs(archive_dir) + sep + "%f"
     else:
-        source = _abs(Path(data_dir) / "pg_wal") + ("\\%f" if os.name == "nt" else "/%f")
-    dest = target + ("\\%f" if os.name == "nt" else "/%f")
+        source = "pg_wal" + sep + "%f"
+        dest = _relative(data_dir, archive_dir) + sep + "%f"
     return _copy(source, dest)
 
 
 def restore_command(archive_dir, data_dir=None) -> str:
     """Return the command that copies one archived WAL file into pg_wal."""
-    source = _abs(archive_dir) + ("\\%f" if os.name == "nt" else "/%f")
+    sep = _sep()
     if data_dir is None:
+        source = _abs(archive_dir) + sep + "%f"
         dest = "%p" if os.name == "nt" else _abs("%p")
     else:
-        dest = _abs(Path(data_dir) / "pg_wal") + ("\\%f" if os.name == "nt" else "/%f")
+        source = _relative(data_dir, archive_dir) + sep + "%f"
+        dest = "pg_wal" + sep + "%f"
     return _copy(source, dest)
 
 

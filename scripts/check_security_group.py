@@ -59,10 +59,12 @@ def expected_rules(path: Path) -> tuple[list[dict], list[str]]:
     ingress = data.get("security_group", {}).get("ingress", [])
     rules = []
     for raw in ingress:
+        # whitelist.json from the cloud backend stores the API response shape
+        # (cidr/proto); the local fixtures use source/protocol. Accept both.
         rules.append({
-            "protocol": normalize_protocol(raw.get("protocol")),
+            "protocol": normalize_protocol(raw.get("protocol", raw.get("proto"))),
             "port": normalize_port(raw.get("port")),
-            "source": normalize_source(raw.get("source")),
+            "source": normalize_source(raw.get("source", raw.get("cidr"))),
             "description": str(raw.get("description", "")),
         })
     return rules, allowed

@@ -1,16 +1,16 @@
-$ python ops/restore/snapshot_source.py --instance source --out var/drill/snapshot.json --state-dir var/drill/state --backup-dir var/drill/backups
+$ python ops/restore/snapshot_source.py --instance source --backend sqlite --out var/drill/snapshot.json --state-dir var/drill/state --backup-dir var/drill/backups
 
 SNAPSHOT_WRITTEN: var/drill/snapshot.json
-SNAPSHOT_ID: 60af55ed33114baf
-SNAPSHOT_CAPTURED_AT: 2026-12-12T04:19:51Z
-TABLE orgs rows=6 max_updated_at=2026-11-10T00:00:00Z head_hash=sha256:52de734637749231
-TABLE sites rows=8 max_updated_at=2026-11-20T02:00:00Z head_hash=sha256:ad4380b6fcca6f2f
-TABLE members rows=52 max_updated_at=2026-12-12T03:40:26Z head_hash=sha256:510b5c6af6d7cf2a
-TABLE resources rows=25 max_updated_at=2026-12-12T03:25:29Z head_hash=sha256:7ae415cc9b7ae167
-TABLE deals rows=30 max_updated_at=2026-12-12T01:44:50Z head_hash=sha256:f641bc02e3f08e89
-TABLE knowledge_docs rows=20 max_updated_at=2026-12-05T04:00:00Z head_hash=sha256:79c307adaad5f8b7
-TABLE audit_events rows=1227 max_updated_at=2026-12-12T00:17:01Z head_hash=sha256:d99581e0df7ff735
-TABLE ai_tools rows=8 max_updated_at=2026-12-07T02:00:00Z head_hash=sha256:960b8d0a8434631c
+SNAPSHOT_ID: d93585232fca4093
+SNAPSHOT_CAPTURED_AT: 2026-12-12T06:17:31Z
+TABLE orgs rows=6 max_updated_at=2026-11-10T02:00:00Z head_hash=sha256:bbe8ccdd27c918d3
+TABLE sites rows=8 max_updated_at=2026-11-20T04:00:00Z head_hash=sha256:11237684aab4396f
+TABLE members rows=52 max_updated_at=2026-12-12T05:38:07Z head_hash=sha256:111530cc7a1f8f2f
+TABLE resources rows=25 max_updated_at=2026-12-12T05:23:11Z head_hash=sha256:b7c2e56823b55934
+TABLE deals rows=30 max_updated_at=2026-12-12T03:42:36Z head_hash=sha256:507350702cf503ae
+TABLE knowledge_docs rows=20 max_updated_at=2026-12-05T06:00:00Z head_hash=sha256:90f933467322304c
+TABLE audit_events rows=1227 max_updated_at=2026-12-12T02:14:52Z head_hash=sha256:d595dda714909439
+TABLE ai_tools rows=8 max_updated_at=2026-12-07T04:00:00Z head_hash=sha256:9caf22674d185a9d
 
-ELAPSED_SECONDS=0.18
+ELAPSED_SECONDS=0.231
 EXIT=0

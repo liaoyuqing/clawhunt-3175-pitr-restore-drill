@@ -115,7 +115,10 @@ python ops/restore/pg_native_drill.py
 `/usr/lib/postgresql/16/bin` 自动探测；都找不到就调用 `scripts/preflight_pg.py` 打印安装指引，
 脚本以非 0 退出，**不会**把 `logical replay` 当作 AC1。只有显式 `--allow-logical`（或
 `RESTORE_DRILL_ALLOW_LOGICAL=1`）才回落 SQLite 演示，日志标题明确写“逻辑演示，非 AC1 证据”；
-`--backend sqlite`/`--backend cloud` 也只跑明确标注的非 AC1 演示。
+**默认后端是 `cloud`**：`pitr_restore.sh --env test ...` 调用
+`rlib/providers/cloud_stub.py` 的云 API 建临时实例（控制面接口桩），设
+`RESTORE_CLOUD_UNDERLYING=postgres` 时数据面由同版本 PG16 真实回放；`--backend local`
+显式走本机 PG16，`--backend sqlite` 只跑离线 demo。
 
 ## 4. RTO 的判定
 
@@ -202,7 +205,8 @@ bash ops/restore/delete_instance.sh --instance <DRILL> --dry-run   # 期望 exis
 
 底层动作：sqlite 后端删除 `var/restore/instances/<DRILL>/` 目录；
 postgres 后端执行 `DROP DATABASE IF EXISTS "restore_drill_test_<DRILL>" WITH (FORCE)`；
-cloud 后端只会删除控制面包裹，不会触碰原实例。
+cloud 后端（underlying=postgres）先停数据面实例、删实例目录，再删 API 记录；
+纯接口桩（无数据面）才只删控制面记录，不会触碰原实例。
 
 ## 8. 演练记录模板
 
@@ -247,11 +251,15 @@ python scripts/capture_whitelist.py --whitelist docs/evidence/whitelist.json
 同值文本日志 `docs/checks/ac-states.log`（字段：AC / 状态项 / 期望值 / 实测值 / 证据文件）
 由 `scripts/run_evidence.py` 实跑后按日志现算生成，供只读正文的平台侧核对。
 
-### 10.1 云控制面接口桩（AC3 演示）
+### 10.1 云控制面接口桩（默认入口的控制面）
 
-本单依赖条款允许“接口桩或 mock”。演练用的是**云控制面接口桩**：`scripts/mock_cloud_api.py`
-在本机回环上实现创建、回读、删除三个动作，不伪造数据面。数据面仍由第 3 节的真实 PG16
-物理 PITR 证明；上线时只替换 endpoint 与凭证，调用形状不变。
+本单依赖条款允许“接口桩或 mock”。**默认恢复入口就是云 API**：`pitr_restore.sh --env test`
+不指定 `--backend` 时走 `rlib/providers/cloud_stub.py`，按
+`rds:RestoreDBInstanceToPointInTime` 的请求形状创建临时实例。控制面是接口桩，
+但在 `RESTORE_CLOUD_UNDERLYING=postgres` 下它调用同一个 `LocalPgProvider._provision()`
+拉起真实 PG16 实例并回放 WAL——数据面不是模拟。上线只替换 `cloud_stub` 的三处厂商调用
+（`_create_backend()`/`_delete_backend()`/`delete_command()`）与
+`RESTORE_CLOUD_ENDPOINT`/凭证，调用形状（`--bastion-cidr` 返回的安全组、endpoint）不变。
 
 ```bash
 python scripts/mock_cloud_api.py --port 18080 --bastion-cidr 10.20.5.0/24
@@ -293,8 +301,30 @@ python scripts/capture_live_whitelist.py --instance <DRILL> \
 
 没有 PG16 时脚本打印 `LIVE_WHITELIST_PREFLIGHT: FAIL` 与安装/`RESTORE_PG_BIN_DIR` 指引，
 退出码 2，**不生成截图**；它不会用 mock 图代替真实实例。本环境没有云账号凭证，
-因此没有云控制台截图；按依赖条款用“接口桩 + 真实实例 pg_hba”两级取证：真实数据面以
-78 号日志/截图为准，云控制面以 72/73 的接口桩响应为准，上线时只替换 endpoint 与凭证。
+因此没有云控制台截图；按依赖条款用“接口桩 + 真实实例 pg_hba”取证：默认路径的请求/响应、
+安全组回读见 83/85/86/87，实例内 HBA 见 84/78，云控制面接口桩演示见 72/73。
+
+### 10.3 安全组来自 API 响应（AC3 主证据）
+
+默认入口在创建实例时把 `--bastion-cidr` 放进 API 请求，响应里的
+`security_group` 直接写进 `whitelist.json`（`security_group_source: cloud API response`），
+不是本地手写；实例内 `pg_hba` 只作主机层纵深防御。校验三件套：
+
+```bash
+python scripts/cloud_sg_check.py --api docs/evidence/cloud-api.json \
+  --whitelist docs/evidence/cloud-whitelist.json --export docs/evidence/cloud-sg-export.json
+python scripts/check_security_group.py --export docs/evidence/cloud-sg-export.json \
+  --expected docs/evidence/cloud-whitelist.json
+```
+
+- `85-cloud-sg-equal.log`：`SG_EQUAL: 1`、`WHITELIST_SG_SOURCE: cloud API response (POST /instances)`、
+  `SG_INGRESS: tcp/5432 10.20.5.0/24`、`SG_WORLD_OPEN: 0`。
+- `86-cloud-sg-check.log`：AWS `describe-security-groups` 形状导出对 whitelist，
+  `SECURITY_GROUP_RESULT: PASS`、`DRIFT_COUNT: 0`；导出命令：
+  `aws ec2 describe-security-groups --group-ids <id> > sg.json`。
+- `83-cloud-default-restore.log`：`CLOUD_API_REQUEST` 含 `bastion_cidr`，
+  `CLOUD_API_RESPONSE` 的 ingress 只有 `10.20.5.0/24 tcp/5432`、egress 空，
+  `CLOUD_UNDERLYING: postgres16-native`。
 `--keep` 可保留临时实例供人工复核，默认删除。
 
 ## 11. 逻辑 dump 容器与口令文件

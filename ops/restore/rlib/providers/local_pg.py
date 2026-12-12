@@ -150,6 +150,10 @@ class LocalPgProvider(Provider):
             if mode == "physical":
                 return (self._instance_dir(name) / "data").exists()
             return True
+        # native drill targets are data directories; a missing registry means
+        # absent, and probing the source server here would only add latency
+        if self._native_mode():
+            return False
         # a database created without a registry file still counts as present
         # when the server answers
         try:
@@ -158,7 +162,7 @@ class LocalPgProvider(Provider):
                     cur.execute("SELECT 1 FROM pg_database WHERE datname = %s",
                                 (self.db_name(name),))
                     return cur.fetchone() is not None
-        except BackendError:
+        except Exception:
             return False
 
     def adapter(self, name: str, *, readonly: bool = True):

@@ -116,19 +116,19 @@ def drill_sqlite(runner):
     instance = "drill-" + started_at.strftime("%H%M%S")
 
     runner.run("00-make-demo-data.log", [
-        "ops/restore/make_demo_data.py", "--env", "test",
+        "ops/restore/make_demo_data.py", "--env", "test", "--backend", "sqlite",
         "--state-dir", state, "--backup-dir", backups,
         "--emit-dump",
     ])
     runner.run("01-snapshot-source.log", [
         "ops/restore/snapshot_source.py", "--instance", "source",
-        "--out", "var/drill/snapshot.json",
+        "--backend", "sqlite", "--out", "var/drill/snapshot.json",
         "--state-dir", state, "--backup-dir", backups,
     ])
 
     target = started_at.replace(microsecond=0)
     runner.run("02-pitr-dry-run.log", [
-        "ops/restore/pitr_restore.py", "--env", "test",
+        "ops/restore/pitr_restore.py", "--env", "test", "--backend", "sqlite",
         "--target-time", beijing(target), "--new-instance-name", instance,
         "--bastion-cidr", BASTION_CIDR,
         "--dry-run", "--json", "docs/evidence/dry-run.json",
@@ -137,7 +137,7 @@ def drill_sqlite(runner):
 
     restore_started = time.time()
     runner.run("03-pitr-restore.log", [
-        "ops/restore/pitr_restore.py", "--env", "test",
+        "ops/restore/pitr_restore.py", "--env", "test", "--backend", "sqlite",
         "--target-time", beijing(target), "--new-instance-name", instance,
         "--bastion-cidr", BASTION_CIDR,
         "--whitelist-out", "docs/evidence/whitelist.json",
@@ -168,20 +168,22 @@ def drill_sqlite(runner):
     runner.run("verify-pass.log", [
         "ops/restore/verify_restore.py",
         "--snapshot", "var/drill/snapshot.json",
-        "--instance", instance, "--out-json", "docs/evidence/verify-pass.json",
+        "--instance", instance, "--backend", "sqlite",
+        "--out-json", "docs/evidence/verify-pass.json",
         "--out-md", "docs/evidence/verify-pass.md",
         "--state-dir", state, "--backup-dir", backups,
     ])
 
     runner.run("05-break-data.log", [
         "ops/restore/drill_break.py", "--instance", instance,
-        "--table", "audit_events", "--mode", "delete-row",
+        "--backend", "sqlite", "--table", "audit_events", "--mode", "delete-row",
         "--state-dir", state, "--backup-dir", backups,
     ])
     runner.run("verify-fail.log", [
         "ops/restore/verify_restore.py",
         "--snapshot", "var/drill/snapshot.json",
-        "--instance", instance, "--out-json", "docs/evidence/verify-fail.json",
+        "--instance", instance, "--backend", "sqlite",
+        "--out-json", "docs/evidence/verify-fail.json",
         "--out-md", "docs/evidence/verify-fail.md",
         "--state-dir", state, "--backup-dir", backups,
     ], expect=1)
@@ -189,22 +191,24 @@ def drill_sqlite(runner):
     day = utc(datetime.now(timezone.utc))[:10]
     logical = "logical-" + started_at.strftime("%H%M%S")
     runner.run("06-logical-restore.log", [
-        "ops/restore/logical_restore.py", "--env", "test", "--date", day,
-        "--new-instance-name", logical, "--key-file", key_file,
+        "ops/restore/logical_restore.py", "--env", "test", "--backend", "sqlite",
+        "--date", day, "--new-instance-name", logical, "--key-file", key_file,
         "--state-dir", state, "--backup-dir", backups,
     ])
     runner.run("07-verify-logical.log", [
         "ops/restore/verify_restore.py",
         "--snapshot", "var/drill/snapshot.json",
-        "--instance", logical, "--out-json", "docs/evidence/verify-logical.json",
+        "--instance", logical, "--backend", "sqlite",
+        "--out-json", "docs/evidence/verify-logical.json",
         "--state-dir", state, "--backup-dir", backups,
     ])
     runner.run("08-delete-instance.log", [
         "ops/restore/delete_instance.py", "--instance", instance,
-        "--state-dir", state, "--backup-dir", backups,
+        "--backend", "sqlite", "--state-dir", state, "--backup-dir", backups,
     ])
     runner.run("09-delete-logical.log", [
         "ops/restore/delete_instance.py", "--instance", logical,
+        "--backend", "sqlite",
         "--state-dir", state, "--backup-dir", backups,
     ])
     return {"instance": instance, "target": beijing(target),
@@ -268,6 +272,48 @@ def drill_postgres(runner):
         "--state-dir", state, "--backup-dir", backups,
     ])
     return {"instance": instance, "elapsed": elapsed, "summary": summary}
+
+
+def drill_cloud(runner):
+    """Default restore path: the cloud API creates the instance.
+
+    The control plane is the in-repo stub, but with RESTORE_CLOUD_UNDERLYING=postgres
+    the data plane is a real PostgreSQL 16 cluster restored from base backup + WAL.
+    The security group in whitelist.json is the API response, not a local file.
+    """
+    if not os.environ.get("RESTORE_PG_HOST"):
+        return None
+    work = "var/drill/cloud-native"
+    env = {"RESTORE_CLOUD_UNDERLYING": "postgres"}
+    started = time.time()
+    runner.run("83-cloud-default-restore.log", [
+        "ops/restore/cloud_pitr_evidence.py", "create",
+    ], env=env, timeout=900)
+    created = json.loads((WORK / "cloud-native" / "cloud-evidence.json").read_text(encoding="utf-8"))
+    instance = created["instance"]
+    runner.run("84-cloud-pg-hba.log", [
+        "scripts/capture_live_whitelist.py", "--instance", instance,
+        "--work", work, "--state-dir", work + "/state",
+        "--backup-dir", work + "/backups", "--archive-dir", work + "/wal",
+        "--out-png", "docs/evidence/screenshots/84-cloud-pg-hba.png",
+    ], env=env, timeout=900)
+    runner.run("85-cloud-sg-equal.log", [
+        "scripts/cloud_sg_check.py",
+        "--api", "docs/evidence/cloud-api.json",
+        "--whitelist", "docs/evidence/cloud-whitelist.json",
+        "--export", "docs/evidence/cloud-sg-export.json",
+    ], env=env)
+    runner.run("86-cloud-sg-check.log", [
+        "scripts/check_security_group.py",
+        "--export", "docs/evidence/cloud-sg-export.json",
+        "--expected", "docs/evidence/cloud-whitelist.json",
+    ], env=env)
+    runner.run("87-cloud-finish.log", [
+        "ops/restore/cloud_pitr_evidence.py", "finish",
+    ], env=env, timeout=900)
+    summary = json.loads((EVID / "cloud-pitr-summary.json").read_text(encoding="utf-8"))
+    return {"instance": instance, "created": created, "summary": summary,
+            "elapsed": round(time.time() - started, 3)}
 
 
 def fc_env():
@@ -357,7 +403,7 @@ def row(label, value):
     return "| " + label + " | " + str(value) + " |"
 
 
-def drill_record(sqlite_run, pg_run, fc_run=None):
+def drill_record(sqlite_run, pg_run, fc_run=None, cloud_run=None):
     summary = sqlite_run["summary"]
     report = json.loads((EVID / "verify-pass.json").read_text(encoding="utf-8"))
     failed = json.loads((EVID / "verify-fail.json").read_text(encoding="utf-8"))
@@ -373,7 +419,9 @@ def drill_record(sqlite_run, pg_run, fc_run=None):
     add("| --- | --- |")
     add(row("演练日期", sqlite_run["started"][:10]))
     add(row("环境", "test"))
-    add(row("后端", "sqlite（本地模拟实例，云 API 由 provider 层替换）"))
+    backend_line = ("cloud（默认入口：控制面接口桩 + 真实 PostgreSQL 16 数据面）"
+                    if cloud_run else "sqlite（本地模拟实例）")
+    add(row("后端", backend_line))
     add(row("目标时间点", sqlite_run["target"]))
     add(row("目标时间点（UTC）", sqlite_run["target_utc"]))
     add(row("临时实例", sqlite_run["instance"]))
@@ -432,8 +480,9 @@ def drill_record(sqlite_run, pg_run, fc_run=None):
     add("")
     add("## 发现的问题")
     add("")
-    add("1. 云 API 不可达：演练使用 provider 层的本地 PostgreSQL / SQLite 实现，")
-    add("   云侧只保留接口契约（`ops/restore/rlib/providers/cloud_stub.py`），未做真实调用。")
+    add("1. 云 API 控制面是本仓库接口桩（`ops/restore/rlib/providers/cloud_stub.py`）：")
+    add("   默认入口已改为调用它创建实例，数据面由同版本 PostgreSQL 16 真实回放；")
+    add("   本环境无云账号凭证，生产只替换 cloud_stub 的三处厂商调用与 endpoint/凭证。")
     add("2. 逻辑恢复依赖本地桶镜像：`backups/bucket/` 是对象存储的本地替身，")
     add("   真实环境需替换为对象存储下载步骤。")
     if pg_run:
@@ -467,6 +516,28 @@ def drill_record(sqlite_run, pg_run, fc_run=None):
         add("逐条恢复与校验见 `docs/evidence/33-fc-logical-restore.log`、")
         add("`docs/evidence/34-fc-verify.log`。")
     add("")
+    if cloud_run:
+        csum = cloud_run["summary"]
+        rec = csum["recovery"]
+        add("")
+        add("## 附加：默认路径——云 API 建实例 + 真实 PG16 数据面")
+        add("")
+        add("| 项目 | 值 |")
+        add("| --- | --- |")
+        add(row("API 操作", "rds:RestoreDBInstanceToPointInTime（控制面接口桩）"))
+        add(row("实例", cloud_run["instance"]))
+        add(row("数据面", "PostgreSQL 16 原生 base backup + WAL 回放（非模拟）"))
+        add(row("安全组", "仅 " + ", ".join(csum["whitelist"]["allowed_cidrs"])
+                 + " tcp/5432（来自 API 响应）"))
+        add(row("恢复动作", str(rec["total_seconds"]) + " 秒 = copy "
+                 + str(rec["copy_seconds"]) + " + start " + str(rec["start_seconds"])
+                 + " + promote " + str(rec["promote_wait_seconds"])))
+        add(row("脚本内", str(csum["duration_seconds"]) + " 秒"))
+        add(row("创建到删除", str(cloud_run["elapsed"]) + " 秒"))
+        add("")
+        add("云 API 请求/响应见 `docs/evidence/83-cloud-default-restore.log` 与")
+        add("`docs/evidence/cloud-api.json`；安全组逐字一致见 `85-cloud-sg-equal.log`，")
+        add("漂移校验见 `86-cloud-sg-check.log`。")
     add("## 演练记录模板（复制后填写）")
     add("")
     add("```markdown")
@@ -501,6 +572,12 @@ def drill_record(sqlite_run, pg_run, fc_run=None):
     add("| docs/evidence/82-no-secret-in-config.log | 配置文件口令赋值扫描 0 命中 |")
     add("| docs/evidence/78-ac3-live-whitelist.log | 真实 PG16 实例 pg_hba_file_rules（非 mock） |")
     add("| docs/evidence/79-readonly-verify.log | 校验连接只读：verify 只发 SELECT，DML 被 ReadOnlySqlTransaction 拒绝 |")
+    add("| docs/evidence/83-cloud-default-restore.log | 默认路径：云 API 建实例 + 真实 PG16 回放（请求/响应/SG 回读/PASS） |")
+    add("| docs/evidence/84-cloud-pg-hba.log | 恢复实例内 pg_hba_file_rules（主机层纵深防御） |")
+    add("| docs/evidence/85-cloud-sg-equal.log | whitelist.json 的 security_group 与 API 响应逐字一致 |")
+    add("| docs/evidence/86-cloud-sg-check.log | 对 aws describe-security-groups 形状导出做漂移校验 PASS |")
+    add("| docs/evidence/87-cloud-finish.log | 删行后 verify FAIL（audit_events）→ 删除实例 EXIT0 |")
+    add("| docs/evidence/screenshots/84-cloud-pg-hba.png | 云 API 创建的实例内 pg_hba_file_rules 截图 |")
     add("| docs/evidence/drill-record.md | 本文件 |")
     add("")
     return "\n".join(lines)
@@ -520,7 +597,7 @@ def png_facts(name: str) -> str:
     return str(width) + "x" + str(height) + " " + str(len(data)) + " bytes"
 
 
-def write_ac_states(sqlite_run, pg_run, fc_run=None):
+def write_ac_states(sqlite_run, pg_run, fc_run=None, cloud_run=None):
     """Write docs/checks/ac-states.log: one row per claim, measured not typed."""
     checks = ROOT / "docs" / "checks"
     checks.mkdir(parents=True, exist_ok=True)
@@ -552,6 +629,11 @@ def write_ac_states(sqlite_run, pg_run, fc_run=None):
         ("AC1", "PITR 恢复耗时与状态", "STATUS: created 且有 DURATION_SECONDS",
          ["STATUS: created" if "STATUS: created" in read_log("03-pitr-restore.log")
           else "missing"][0], "docs/evidence/03-pitr-restore.log"),
+        ("AC1", "默认云 API 路径", "POST /instances 建实例 + 真实 PG16 回放，创建/删除 EXIT0",
+         "created=" + str("CLOUD_CREATE_EXIT=0" in read_log("83-cloud-default-restore.log"))
+         + " finished=" + str("RESULT: PASS" in read_log("87-cloud-finish.log"))
+         + " delete_exit0=" + str("CLOUD_DELETE_EXIT: 0" in read_log("87-cloud-finish.log")),
+         "docs/evidence/83-cloud-default-restore.log + 87-cloud-finish.log"),
         ("AC2", "一致性校验 PASS / FAIL", "PASS 与 FAIL 各一份，FAIL 指出表名",
          ("PASS=" + str("VERDICT: PASS" in read_log("verify-pass.log"))
           + " FAIL=" + str("VERDICT: FAIL" in read_log("verify-fail.log"))
@@ -577,6 +659,13 @@ def write_ac_states(sqlite_run, pg_run, fc_run=None):
          "docs/evidence/72-cloud-api.log"),
         ("AC3", "截图 4 mock 云 API 安全组", "docs/evidence/screenshots/73-ac3-cloud-sg.png",
          png_facts("73-ac3-cloud-sg.png"), "docs/evidence/screenshots/73-ac3-cloud-sg.png"),
+        ("AC3", "安全组来自 API 响应", "SG 与 API 响应逐字一致、仅堡垒段、漂移校验 PASS",
+         "sg_equal=" + str("SG_EQUAL: 1" in read_log("85-cloud-sg-equal.log"))
+         + " drift_pass=" + str("SECURITY_GROUP_RESULT: PASS" in read_log("86-cloud-sg-check.log"))
+         + " source=" + str("cloud API response" in read_log("85-cloud-sg-equal.log")),
+         "docs/evidence/85-cloud-sg-equal.log + 86-cloud-sg-check.log"),
+        ("AC3", "截图 5 云实例 pg_hba", "docs/evidence/screenshots/84-cloud-pg-hba.png",
+         png_facts("84-cloud-pg-hba.png"), "docs/evidence/screenshots/84-cloud-pg-hba.png"),
         ("AC3", "截图渲染日志", "SCREENSHOT: 三行且 RESULT: 3 screenshots",
          "shots=" + str(shot_log.count("SCREENSHOT: docs"))
          + " result=" + str("RESULT: 3 screenshots" in shot_log),
@@ -637,8 +726,9 @@ def main():
                title="# 逻辑演示，非 AC1 证据（SQLite，无 PostgreSQL）")
     runner.run("77-offline-pitr-selftest.log", ["ops/restore/offline_pitr_selftest.py"])
     pg_run = drill_postgres(runner)
+    cloud_run = drill_cloud(runner)
     fc_run = drill_fc_rig(runner)
-    record = drill_record(sqlite_run, pg_run, fc_run)
+    record = drill_record(sqlite_run, pg_run, fc_run, cloud_run)
     write_text(EVID / "drill-record.md", record)
     runner.run("70-security-selfcheck.log", [
         "scripts/security_selfcheck.py",
@@ -665,7 +755,7 @@ def main():
             "-m", "pytest", "tests", "-q", "-s",
             "-k", "select_only or postgres_backend",
         ], title="# 校验连接只读证据（verify_restore 默认 read-only；需 RESTORE_PG_*）")
-    write_ac_states(sqlite_run, pg_run, fc_run)
+    write_ac_states(sqlite_run, pg_run, fc_run, cloud_run)
     print(record)
     tail = tests["output"].strip().splitlines()[-1]
     cleanup_secrets()

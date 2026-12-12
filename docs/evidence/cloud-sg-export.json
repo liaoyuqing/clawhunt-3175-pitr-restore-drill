@@ -1,0 +1,21 @@
+{
+  "SecurityGroups": [
+    {
+      "GroupId": "sg-cloud-061845",
+      "GroupName": "sg-cloud-061845",
+      "IpPermissions": [
+        {
+          "IpProtocol": "tcp",
+          "FromPort": 5432,
+          "ToPort": 5432,
+          "IpRanges": [
+            {
+              "CidrIp": "10.20.5.0/24",
+              "Description": "bastion jump host only"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -17,13 +17,13 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_STATE_DIR = REPO_ROOT / "var" / "restore"
 DEFAULT_BACKUP_DIR = REPO_ROOT / "backups"
 
-BACKENDS = ("sqlite", "postgres", "cloud")
+BACKENDS = ("sqlite", "postgres", "local", "cloud")
 ENVS = ("test", "staging", "prod")
 
 
 @dataclass
 class Settings:
-    backend: str = "sqlite"
+    backend: str = "cloud"
     env: str = "test"
     state_dir: Path = DEFAULT_STATE_DIR
     backup_dir: Path = DEFAULT_BACKUP_DIR
@@ -32,6 +32,7 @@ class Settings:
     head_rows: int = 1000
     region: str = "cn-north-test-1"
     cloud_endpoint: str = ""
+    cloud_underlying: str = ""
     pg: dict = field(default_factory=dict)
 
     def instance_dir(self, name: str) -> Path:
@@ -60,7 +61,7 @@ def load_settings(*, backend: str | None = None, env: str | None = None,
     """Build settings from the process environment plus explicit overrides."""
     env_vars = environ if environ is not None else os.environ
     settings = Settings(
-        backend=(backend or env_vars.get("RESTORE_BACKEND") or "sqlite").strip().lower(),
+        backend=(backend or env_vars.get("RESTORE_BACKEND") or "cloud").strip().lower(),
         env=(env or "test").strip().lower(),
         state_dir=Path(state_dir or env_vars.get("RESTORE_STATE_DIR") or DEFAULT_STATE_DIR),
         backup_dir=Path(backup_dir or env_vars.get("RESTORE_BACKUP_DIR") or DEFAULT_BACKUP_DIR),
@@ -71,6 +72,7 @@ def load_settings(*, backend: str | None = None, env: str | None = None,
         cloud_endpoint=(cloud_endpoint
                         if cloud_endpoint is not None
                         else env_vars.get("RESTORE_CLOUD_ENDPOINT") or ""),
+        cloud_underlying=(env_vars.get("RESTORE_CLOUD_UNDERLYING") or "").strip().lower(),
         pg={
             "host": env_vars.get("RESTORE_PG_HOST", ""),
             "port": _int(env_vars.get("RESTORE_PG_PORT"), 5432),

@@ -53,7 +53,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--allow-future", action="store_true",
                         help="permit a target time slightly ahead of now (tests only)")
     parser.add_argument("--allow-simulated", action="store_true",
-                        help="permit the cloud stub backend, which has no data plane")
+                        help="permit the cloud control-plane stub; with"
+                             " RESTORE_CLOUD_UNDERLYING=postgres the restore itself is a"
+                             " real PostgreSQL 16 WAL replay")
     parser.add_argument("--confirm-prod", action="store_true",
                         help="required together with --env prod")
     cli.add_settings_args(parser, backend_choices=BACKENDS, env_choices=ENVS)
@@ -81,8 +83,9 @@ def main(argv=None) -> int:
         print("STUB_GUARD require_allow_simulated=1 without_flag_exit="
               + str(BackendError.exit_code))
         raise BackendError(
-            "the cloud backend is an interface stub with no data plane;"
-            " pass --allow-simulated to exercise the API shape only",
+            "the cloud control plane is an interface stub; pass --allow-simulated."
+            " Set RESTORE_CLOUD_UNDERLYING=postgres to attach the real PostgreSQL 16"
+            " data plane (RECOMMENDED), or use --backend local for a direct host restore",
         )
     target = parse_target_time(
         args.target_time,

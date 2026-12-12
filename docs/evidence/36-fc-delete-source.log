@@ -3,5 +3,5 @@ $ python ops/restore/delete_instance.py --instance source --backend postgres --s
 DELETE_INSTANCE instance=source backend=postgres existed=true status=deleted
 COMMAND: bash ops/restore/delete_instance.sh --backend postgres --env test --instance source    # DROP DATABASE IF EXISTS "archive_rig_test_source" WITH (FORCE)
 
-ELAPSED_SECONDS=0.461
+ELAPSED_SECONDS=0.718
 EXIT=0

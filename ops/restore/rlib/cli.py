@@ -26,7 +26,11 @@ def validate_instance_name(name: str) -> str:
 
 def add_settings_args(parser, *, backend_choices, env_choices) -> None:
     parser.add_argument("--backend", choices=list(backend_choices), default=None,
-                        help="sqlite (default), postgres, or cloud stub")
+                        help="cloud (default: the managed-service restore API; this checkout"
+                             " has a control-plane stub with a real PG16 data plane when"
+                             " RESTORE_CLOUD_UNDERLYING=postgres), local/postgres (this"
+                             " host directly; --backend local restores on this host),"
+                             " or sqlite (offline demo)")
     parser.add_argument("--state-dir", default=None,
                         help="where temporary instances live (default var/restore)")
     parser.add_argument("--backup-dir", default=None,

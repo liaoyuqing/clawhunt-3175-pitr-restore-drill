@@ -234,9 +234,11 @@ def main() -> int:
         check("RECOVERY_SIGNAL_PRESENT", signal_file.exists(), str(signal_file))
         check("RESTORE_COMMAND_PRESENT", "restore_command = " in auto_conf,
               "restore_command in postgresql.auto.conf")
+        relative_archive = os.path.relpath(str(archive_dir), str(instance_data))
         check("RESTORE_COMMAND_POINTS_AT_ARCHIVE",
-              str(archive_dir) in auto_conf.replace("\\\\", "\\"),
-              "archive path + %f")
+              relative_archive in auto_conf.replace("\\\\", "\\")
+              and "%f" in auto_conf,
+              "relative archive path + %f (ASCII command line)")
         check("RECOVERY_TARGET_TIME_UTC",
               "recovery_target_time = '2026-12-11 21:29:13.203101+00'" in auto_conf,
               "Beijing +08:00 converted to UTC")

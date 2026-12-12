@@ -26,6 +26,7 @@
 | 源实例名 |  |
 | 新实例名 |  |
 | 基础备份 ID |  |
+| 安全组回读 CIDR |  |
 | 恢复耗时分解 | `copy_seconds` = ；`start_seconds` = ；`promote_wait_seconds` = ；`total_seconds` = ；`duration_seconds` = ；外层 ELAPSED =  |
 | 校验结果 | PASS / FAIL |
 | 不一致表名 |  |
@@ -52,6 +53,7 @@
 
 - pg_hba：由 `pitr_restore.sh --bastion-cidr <BASTION_CIDR>` 在实例启动前自动写入并自检；
   `pg_hba_file_rules` 中 host 规则 3 条（回环 2 + 堡垒 1），非回环仅 `<BASTION_CIDR>`，无世界路由。
+- 安全组：默认入口 `cloud` 由 API 响应给出安全组，`85-cloud-sg-equal.log` 校验与 whitelist 逐字一致，`86-cloud-sg-check.log` 对真实导出做漂移校验；实例内 `pg_hba` 只是主机层纵深防御。
 - 密钥：KEK 在仓库外（`RESTORE_KEK_FILE`）或 KMS 命令；口令只经 `PGPASSWORD`/0600 `PGPASSFILE`；配置 0600 且不含口令。
 
 ### 3.3 证据清单
@@ -73,6 +75,7 @@
 | 源实例名 | 自动 `initdb` 源，端口 5434（示例） |
 | 新实例名 | `pgdrill-042133`（示例） |
 | 基础备份 ID | `base-20261212T042128Z`（示例） |
+| 安全组回读 CIDR | `10.20.5.0/24`，`tcp/5432`，API 响应 `SG_EQUAL: 1`（示例） |
 | 恢复耗时分解 | copy 1.125 + start 1.203 + promote 0.109 = total 2.437；duration 4.375；外层 4.624（示例） |
 | 校验结果 | PASS（示例，8/8 表） |
 | 不一致表名 | `-`（示例；删行后为 `audit_events`） |

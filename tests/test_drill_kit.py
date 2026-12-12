@@ -25,6 +25,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 RESTORE = ROOT / "ops" / "restore"
 sys.path.insert(0, str(RESTORE))
+sys.path.insert(0, str(ROOT / "scripts"))
 
 import delete_instance  # noqa: E402
 import logical_restore  # noqa: E402
@@ -49,6 +50,10 @@ BASTION = "10.20.5.0/24"
 def _default_bastion_cidr(monkeypatch):
     """pitr_restore requires --bastion-cidr (or RESTORE_BASTION_CIDR)."""
     monkeypatch.setenv("RESTORE_BASTION_CIDR", BASTION)
+    # the product default is the cloud API; the unit suite exercises the
+    # offline sqlite provider unless a test asks for another backend explicitly
+    monkeypatch.setenv("RESTORE_BACKEND", "sqlite")
+    monkeypatch.delenv("RESTORE_CLOUD_UNDERLYING", raising=False)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -87,13 +92,13 @@ def drill(tmp_path_factory):
     now = utc_now().replace(microsecond=0)
     now_text = iso_utc(now)
     quiet(make_demo_data.main, [
-        "--env", "test", "--now", now_text,
+        "--env", "test", "--backend", "sqlite", "--now", now_text,
         "--state-dir", str(state), "--backup-dir", str(backups),
         "--emit-dump", "--dump-key", DUMP_PASS,
     ])
     snapshot = root / "snapshot.json"
     quiet(snapshot_source.main, [
-        "--instance", "source", "--out", str(snapshot),
+        "--instance", "source", "--backend", "sqlite", "--out", str(snapshot),
         "--state-dir", str(state), "--backup-dir", str(backups),
     ])
     return {"root": root, "state": state, "backups": backups,
@@ -981,8 +986,8 @@ def test_offline_pitr_selftest_exercises_the_real_orchestration(tmp_path):
     assert "ASSERT RECOVERY_TARGET_TIME_UTC: 1" in proc.stdout
 
 
-def test_native_recovery_config_is_absolute_and_promotes(tmp_path):
-    """restore_command must be absolute and double its backslashes for postgresql.conf."""
+def test_native_recovery_config_is_relative_and_promotes(tmp_path):
+    """restore_command is relative to the data dir (ASCII) and promotes."""
     from rlib.providers.local_pg import LocalPgProvider
     settings = load_settings(env="test", backend="postgres")
     provider = LocalPgProvider(settings)
@@ -1002,7 +1007,8 @@ def test_native_recovery_config_is_absolute_and_promotes(tmp_path):
     assert (data / "recovery.signal").exists()
     from rlib.pgcluster import restore_command
     command = restore_command(str(archive), data)
-    assert str(archive.resolve()) in command
+    assert ".." in command
+    assert str(archive.resolve()) not in command
     assert command.index("%f") < command.index("pg_wal")
 
 
@@ -1150,6 +1156,84 @@ def test_cloud_endpoint_is_accepted_and_recorded(tmp_path):
         "cloud-cli rds delete-db-instance --db-instance-identifier stub-2"
         " --skip-final-snapshot")
 
+
+
+def test_default_backend_is_the_cloud_api():
+    """The documented default entry point is the managed-service restore API."""
+    settings = load_settings(environ={})
+    assert settings.backend == "cloud"
+    provider = get_provider(settings)
+    assert provider.backend == "cloud"
+    proc = subprocess.run([sys.executable, "ops/restore/pitr_restore.py", "--help"],
+                          cwd=str(ROOT), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=60)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "cloud (default" in proc.stdout
+    assert "--backend local" in proc.stdout
+    assert "RESTORE_CLOUD_UNDERLYING=postgres" in proc.stdout
+
+
+def test_local_backend_is_an_alias_for_the_host_postgres_provider():
+    settings = load_settings(backend="local", state_dir="var/restore",
+                             backup_dir="backups", environ={})
+    provider = get_provider(settings, "local")
+    assert provider.backend == "postgres"
+
+
+def test_cloud_underlying_selects_the_real_postgres_data_plane():
+    settings = load_settings(
+        backend="cloud", state_dir="var/restore", backup_dir="backups",
+        environ={"RESTORE_CLOUD_UNDERLYING": "postgres",
+                 "RESTORE_PG_ARCHIVE_DIR": "var/drill/wal"})
+    provider = get_provider(settings, "cloud")
+    assert provider.underlying is True
+    assert provider.manifest_kind() == "pg_basebackup"
+    stub = get_provider(load_settings(backend="cloud", environ={}), "cloud")
+    assert stub.underlying is False
+    assert stub.manifest_kind() == "logical"
+
+
+def test_cloud_stub_returns_a_bastion_only_security_group(tmp_path):
+    settings = load_settings(backend="cloud", env="test",
+                             state_dir=tmp_path / "state",
+                             backup_dir=tmp_path / "backups", environ={})
+    provider = get_provider(settings, "cloud")
+    provider._last_cidrs = [BASTION]
+    provider._create_backend("stub-sg")
+    record = json.loads((tmp_path / "state" / "cloud" / "stub-sg.json").read_text("utf-8"))
+    group = record["response"]["security_group"]
+    assert group["policy"] == "bastion-only"
+    assert group["ingress"] == [{"cidr": BASTION, "proto": "tcp", "port": 5432}]
+    assert record["request"]["bastion_cidr"] == [BASTION]
+    assert record["response"]["data_plane"] == "none"
+
+
+def test_cloud_sg_check_requires_the_exact_api_response(tmp_path):
+    import cloud_sg_check
+    group = {"security_group_name": "sg-cloud-1", "region": "cn-north-test-1",
+             "policy": "bastion-only",
+             "ingress": [{"cidr": BASTION, "proto": "tcp", "port": 5432}], "egress": []}
+    api = tmp_path / "api.json"
+    api.write_text(json.dumps({"api": "rds:RestoreDBInstanceToPointInTime",
+                               "response": {"security_group": group}}), "utf-8")
+    whitelist = tmp_path / "whitelist.json"
+    whitelist.write_text(json.dumps({"allowed_cidrs": [BASTION],
+                                     "security_group": group,
+                                     "security_group_source": "cloud API response (POST /instances)"}),
+                         "utf-8")
+    export = tmp_path / "sg-export.json"
+    code = cloud_sg_check.main(["--api", str(api), "--whitelist", str(whitelist),
+                                "--export", str(export)])
+    assert code == 0, "the API response and whitelist must agree"
+    data = json.loads(export.read_text("utf-8"))
+    permission = data["SecurityGroups"][0]["IpPermissions"][0]
+    assert permission["FromPort"] == 5432 and permission["ToPort"] == 5432
+    assert permission["IpRanges"][0]["CidrIp"] == BASTION
+    tampered = json.loads(whitelist.read_text("utf-8"))
+    tampered["security_group"]["ingress"][0]["cidr"] = "0.0.0.0/0"
+    whitelist.write_text(json.dumps(tampered), "utf-8")
+    assert cloud_sg_check.main(["--api", str(api), "--whitelist", str(whitelist),
+                                "--export", str(export)]) == 1
 
 def test_native_drill_help_documents_default_dirs_and_fallbacks():
     """--help must expose the work/archive defaults and the explicit logical flag."""

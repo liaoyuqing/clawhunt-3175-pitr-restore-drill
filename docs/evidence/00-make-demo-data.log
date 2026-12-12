@@ -1,7 +1,7 @@
-$ python ops/restore/make_demo_data.py --env test --state-dir var/drill/state --backup-dir var/drill/backups --emit-dump
+$ python ops/restore/make_demo_data.py --env test --backend sqlite --state-dir var/drill/state --backup-dir var/drill/backups --emit-dump
 
-BASE_BACKUP: 20261210T040000Z
-BASE_TIME: 2026-12-10T04:00:00Z
+BASE_BACKUP: 20261210T060000Z
+BASE_TIME: 2026-12-10T06:00:00Z
 BASE_ROWS: 1337
 CHANGE_EVENTS: 58
 SOURCE_INSTANCE: source (sqlite)
@@ -9,7 +9,7 @@ DUMP_OBJECT: var\drill\backups\bucket\test\logical-2026-12-12.sqlite.enc
 DUMP_INNER_FORMAT: sqlite
 DUMP_PLAINTEXT_BYTES: 446464
 DUMP_OBJECT_BYTES: 446580
-DUMP_PLAINTEXT_SHA256: f7fbc71ebf5cc6f1317e9b3fcd2cf96de917fbad5a7828a3a4af69b056c30080
+DUMP_PLAINTEXT_SHA256: 8b38784d9200b307418cb3c315f2d25379b5747f0184dfe0ca28e541211c479d
 
-ELAPSED_SECONDS=0.524
+ELAPSED_SECONDS=0.685
 EXIT=0

@@ -1,0 +1,52 @@
+$ python ops/restore/cloud_pitr_evidence.py finish
+
+$ python ops/restore/drill_break.py --instance cloud-061845 --backend cloud --table audit_events --mode delete-row --state-dir var/drill/cloud-native/state --backup-dir var/drill/cloud-native/backups
+BREAK_MODE: delete-row
+BREAK_TABLE: audit_events
+BREAK_ROW: fffaff98-363f-51ea-83f0-639a3716370d
+BREAK_DETAIL: removed one row that is outside the hashed head
+ROWS_BEFORE: 1200
+ROWS_AFTER: 1199
+NEXT: run verify_restore.py; it must exit 1 and name this table
+$ python ops/restore/verify_restore.py --snapshot var/drill/cloud-native/snapshot.json --instance cloud-061845 --backend cloud --out-json docs/evidence/cloud-verify-fail.json --out-md docs/evidence/cloud-verify-fail.md --state-dir var/drill/cloud-native/state --backup-dir var/drill/cloud-native/backups
+VERDICT: FAIL
+READONLY: 1
+TABLES_CHECKED: 8
+TABLES_PASSED: 7
+TABLES_FAILED: 1
+TABLE orgs row_count expected=6 actual=6 PASS
+TABLE orgs max_updated_at expected=2026-11-12T00:18:16Z actual=2026-11-12T00:18:16Z PASS
+TABLE orgs head_hash expected=sha256:48982dcbf027570db06af5ff488ca9c92fd2706a417f5140f64e8afe0aa75f1f actual=sha256:48982dcbf027570db06af5ff488ca9c92fd2706a417f5140f64e8afe0aa75f1f PASS
+TABLE sites row_count expected=8 actual=8 PASS
+TABLE sites max_updated_at expected=2026-11-22T02:18:16Z actual=2026-11-22T02:18:16Z PASS
+TABLE sites head_hash expected=sha256:75b325a17685accab87f3a83dc5c746fe4339c9fe75dc1597c4ad9231c563c8a actual=sha256:75b325a17685accab87f3a83dc5c746fe4339c9fe75dc1597c4ad9231c563c8a PASS
+TABLE members row_count expected=40 actual=40 PASS
+TABLE members max_updated_at expected=2026-12-02T04:18:16Z actual=2026-12-02T04:18:16Z PASS
+TABLE members head_hash expected=sha256:2a0c62922ab1edfd13baee5940ef614487544a3f8f08c4346f65c602a093eaa2 actual=sha256:2a0c62922ab1edfd13baee5940ef614487544a3f8f08c4346f65c602a093eaa2 PASS
+TABLE resources row_count expected=25 actual=25 PASS
+TABLE resources max_updated_at expected=2026-12-04T04:18:16Z actual=2026-12-04T04:18:16Z PASS
+TABLE resources head_hash expected=sha256:abc92e9414a437c5e8733af871f4ca206e95e57b243e67fbbed4d81ba7cbe5c0 actual=sha256:abc92e9414a437c5e8733af871f4ca206e95e57b243e67fbbed4d81ba7cbe5c0 PASS
+TABLE deals row_count expected=30 actual=30 PASS
+TABLE deals max_updated_at expected=2026-12-06T04:18:16Z actual=2026-12-06T04:18:16Z PASS
+TABLE deals head_hash expected=sha256:2710f89041c93f8c03707fe51c1a9d9a69fee8411a38feda8301350401a394b6 actual=sha256:2710f89041c93f8c03707fe51c1a9d9a69fee8411a38feda8301350401a394b6 PASS
+TABLE knowledge_docs row_count expected=20 actual=20 PASS
+TABLE knowledge_docs max_updated_at expected=2026-12-07T04:18:16Z actual=2026-12-07T04:18:16Z PASS
+TABLE knowledge_docs head_hash expected=sha256:da47db042b40f60e440d8e3ace1ec89350d724c197bb9a140dc4c8e720fc5896 actual=sha256:da47db042b40f60e440d8e3ace1ec89350d724c197bb9a140dc4c8e720fc5896 PASS
+TABLE audit_events row_count expected=1200 actual=1199 FAIL
+TABLE audit_events max_updated_at expected=2026-12-08T04:18:16Z actual=2026-12-08T04:18:16Z PASS
+TABLE audit_events head_hash expected=sha256:2fd207802a219291d076456e06ca10bcf3d42d18dd0b199b4a3e6a45ed34f2e8 actual=sha256:2fd207802a219291d076456e06ca10bcf3d42d18dd0b199b4a3e6a45ed34f2e8 PASS
+TABLE ai_tools row_count expected=8 actual=8 PASS
+TABLE ai_tools max_updated_at expected=2026-12-09T02:18:16Z actual=2026-12-09T02:18:16Z PASS
+TABLE ai_tools head_hash expected=sha256:122c837e968f87c5d98645d8e43bc7417b6d551134af881b9e5c79567cf10136 actual=sha256:122c837e968f87c5d98645d8e43bc7417b6d551134af881b9e5c79567cf10136 PASS
+FAILED_TABLES: audit_events
+$ python ops/restore/delete_instance.py --instance cloud-061845 --backend cloud --state-dir var/drill/cloud-native/state --backup-dir var/drill/cloud-native/backups
+DELETE_INSTANCE instance=cloud-061845 backend=cloud existed=true status=deleted
+COMMAND: pg_ctl -D var\drill\cloud-native\state\instances\cloud-061845\data -m fast stop; rm -rf var\drill\cloud-native\state\instances\cloud-061845
+FAILED_TABLES: audit_events
+CLOUD_VERIFY_FAIL_EXIT: 1 (expected)
+CLOUD_DELETE_EXIT: 0
+FINISH_ELAPSED_SECONDS: 5.342
+RESULT: PASS
+
+ELAPSED_SECONDS=5.56
+EXIT=0
