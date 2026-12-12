@@ -170,6 +170,8 @@ PG16 真实 `pg_basebackup` + 归档 WAL 回放，不是模拟。请求与响应
 | 安全组（API 响应） | `sg-cloud-064325`，policy `bastion-only`，ingress 仅 `tcp/5432 10.20.5.0/24`，egress 空 |
 | 恢复动作 | 8.688 秒 = `copy_seconds` 0.797 + `start_seconds` 6.094 + `promote_wait_seconds` 1.797（`replay_seconds` 7.891 = 6.094 + 1.797） |
 | 脚本内 | `duration_seconds` 10.544 秒 |
+| 恢复耗时分解（provider recovery: copy/start/promote，秒） | `copy_seconds` 0.797 + `start_seconds` 6.094 + `promote_wait_seconds` 1.797 = `total_seconds` 8.688；`duration_seconds` 10.544（接口桩 + 本机 PG16 数据面编排，**非云恢复耗时、不用于 RTO**） |
+| 云控制台/Provider 证据链接（截图或 API 响应 id） | 本环境无云控制台；API 响应 id `cloud-064325` 见 `cloud-api.json`，安全组帧 `screenshots/85-cloud-whitelist-sg.png`；接入真实云后补控制台截图与 provider recovery 秒数 |
 | 创建到删除（83 创建 21.394 秒 + 87 收尾 5.227 秒，含源/备份/校验/删除） | 26.621 秒 |
 | 校验 | 创建后 `VERDICT: PASS` 8/8；删 1 行后 `VERDICT: FAIL`，`FAILED_TABLES: audit_events` |
 | 删除 | `DELETE_INSTANCE instance=cloud-064325 backend=cloud existed=true status=deleted`，`CLOUD_DELETE_EXIT: 0` |

@@ -7,7 +7,7 @@
 
 1. 每次演练（建议每季度 1 次）复制本模板，逐项填写；无内容的项写 `-`，不要留空。
 2. 时间一律写 ISO 8601 带偏移，规范写法为北京时间 `+08:00`（如 `2026-12-12T12:21:31+08:00`）；纯 `Z` 按 UTC 解释。
-3. 恢复耗时分解必须来自 `docs/evidence/pg-pitr-summary.json` 的 `recovery.*` 字段与 24/25 号日志，不得估算：
+3. 恢复耗时分解必须来自 provider 的 recovery 字段（真实云为 provider API 返回的 recovery 秒数；本机 drill 为 `docs/evidence/pg-pitr-summary.json` 的 `recovery.*` 与 24/25 号日志），不得估算，也不得把接口桩的编排耗时当云恢复耗时：
    `copy_seconds` + `start_seconds` + `promote_wait_seconds` = `total_seconds`（恢复动作）；
    `duration_seconds` = `total_seconds` + provider/进程开销；外层 `ELAPSED_SECONDS` 再加包装开销；三者不能相加成一个数。
 4. 校验结果、不一致表名直接抄 `verify_restore.py` 的输出：`VERDICT`、`FAILED_TABLES`、`TABLE <name> row_count expected=X actual=Y FAIL`。
@@ -27,7 +27,8 @@
 | 新实例名 |  |
 | 基础备份 ID |  |
 | 安全组回读 CIDR |  |
-| 恢复耗时分解 | `copy_seconds` = ；`start_seconds` = ；`promote_wait_seconds` = ；`total_seconds` = ；`duration_seconds` = ；外层 ELAPSED =  |
+| 云控制台/Provider 证据链接（截图或 API 响应 id） |  |
+| 恢复耗时分解（provider recovery: copy/start/promote，秒） | `copy_seconds` = ；`start_seconds` = ；`promote_wait_seconds` = ；`total_seconds` = ；`duration_seconds` = ；外层 ELAPSED =  |
 | 校验结果 | PASS / FAIL |
 | 不一致表名 |  |
 | 发现的问题 |  |
@@ -76,7 +77,8 @@
 | 新实例名 | `pgdrill-042133`（示例） |
 | 基础备份 ID | `base-20261212T042128Z`（示例） |
 | 安全组回读 CIDR | `10.20.5.0/24`，`tcp/5432`，API 响应 `SG_EQUAL: 1`（示例） |
-| 恢复耗时分解 | copy 1.125 + start 1.203 + promote 0.109 = total 2.437；duration 4.375；外层 4.624（示例） |
+| 云控制台/Provider 证据链接（截图或 API 响应 id） | API 响应 id `cloud-064325`（`cloud-api.json`）+ `screenshots/85-cloud-whitelist-sg.png`；真实云控制台截图接入后补（示例） |
+| 恢复耗时分解（provider recovery: copy/start/promote，秒） | copy 1.125 + start 1.203 + promote 0.109 = total 2.437；duration 4.375；外层 4.624（示例；接口桩/本机数据面，非云 RTO） |
 | 校验结果 | PASS（示例，8/8 表） |
 | 不一致表名 | `-`（示例；删行后为 `audit_events`） |
 | 发现的问题 | 无（示例） |
