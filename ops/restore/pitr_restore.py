@@ -55,7 +55,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--allow-simulated", action="store_true",
                         help="permit the cloud control-plane stub; with"
                              " RESTORE_CLOUD_UNDERLYING=postgres the restore itself is a"
-                             " real PostgreSQL 16 WAL replay")
+                             " real PostgreSQL 16 WAL replay, with =sqlite it is the same"
+                             " CLI chain on the bundled SQLite data plane (zero external"
+                             " dependencies)")
     parser.add_argument("--confirm-prod", action="store_true",
                         help="required together with --env prod")
     cli.add_settings_args(parser, backend_choices=BACKENDS, env_choices=ENVS)
@@ -85,7 +87,8 @@ def main(argv=None) -> int:
         raise BackendError(
             "the cloud control plane is an interface stub; pass --allow-simulated."
             " Set RESTORE_CLOUD_UNDERLYING=postgres to attach the real PostgreSQL 16"
-            " data plane (RECOMMENDED), or use --backend local for a direct host restore",
+            " data plane (RECOMMENDED), =sqlite for the zero-dependency CLI chain,"
+            " or use --backend local for a direct host restore",
         )
     target = parse_target_time(
         args.target_time,
@@ -110,8 +113,12 @@ def main(argv=None) -> int:
         print("WHITELIST_WRITTEN_BY: pitr_restore --bastion-cidr (before instance start)")
         print("WHITELIST_FILE: " + str(whitelist_file))
         print("WHITELIST_BASTION: " + ", ".join(gate.get("bastion_cidrs") or bastion_cidrs))
-        print("PG_HBA_HOST_RULES: " + str((gate.get("after_start") or {}).get("host_rules"))
-              + " (the only host rule is the bastion subnet)")
+        if gate:
+            print("PG_HBA_HOST_RULES: " + str((gate.get("after_start") or {}).get("host_rules"))
+                  + " (the only host rule is the bastion subnet)")
+        else:
+            print("WHITELIST_SOURCE: " + str(applied.get("security_group_source")
+                                            or "control-plane response (no host pg_hba)"))
         if args.whitelist_out:
             out = Path(args.whitelist_out)
             out.parent.mkdir(parents=True, exist_ok=True)

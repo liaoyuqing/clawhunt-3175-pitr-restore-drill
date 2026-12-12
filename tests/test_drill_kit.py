@@ -986,6 +986,22 @@ def test_offline_pitr_selftest_exercises_the_real_orchestration(tmp_path):
     assert "ASSERT RECOVERY_TARGET_TIME_UTC: 1" in proc.stdout
 
 
+def test_offline_cloud_cli_runs_the_whole_restore_chain(tmp_path):
+    """The default cloud CLI path must work with RESTORE_CLOUD_UNDERLYING=sqlite."""
+    script = ROOT / "ops" / "restore" / "offline_cloud_cli.py"
+    proc = subprocess.run([sys.executable, str(script), "--work", str(tmp_path / "offline")],
+                          cwd=str(ROOT), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=180)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "CLOUD_UNDERLYING: sqlite-offline" in proc.stdout
+    assert "CLOUD_CREATE_EXIT=0" in proc.stdout
+    assert "CLOUD_VERIFY_FAIL_EXIT=1" in proc.stdout
+    assert "CLOUD_DELETE_EXIT=0" in proc.stdout
+    assert "VERDICT: PASS" in proc.stdout
+    assert "FAILED_TABLES: audit_events" in proc.stdout
+    assert proc.stdout.rstrip().endswith("EXIT=0")
+
+
 def test_native_recovery_config_is_relative_and_promotes(tmp_path):
     """restore_command is relative to the data dir (ASCII) and promotes."""
     from rlib.providers.local_pg import LocalPgProvider

@@ -308,6 +308,15 @@ def drill_cloud(runner):
         "--export", "docs/evidence/cloud-sg-export.json",
         "--expected", "docs/evidence/cloud-whitelist.json",
     ], env=env)
+    runner.run("85-cloud-sg-frame.log", [
+        "scripts/render_sg_frame.py",
+        "--api", "docs/evidence/cloud-api.json",
+        "--whitelist", "docs/evidence/cloud-whitelist.json",
+        "--export", "docs/evidence/cloud-sg-export.json",
+        "--sg-equal-log", "docs/evidence/85-cloud-sg-equal.log",
+        "--drift-log", "docs/evidence/86-cloud-sg-check.log",
+        "--out", "docs/evidence/screenshots/85-cloud-whitelist-sg.png",
+    ], env=env)
     runner.run("87-cloud-finish.log", [
         "ops/restore/cloud_pitr_evidence.py", "finish",
     ], env=env, timeout=900)
@@ -568,6 +577,7 @@ def drill_record(sqlite_run, pg_run, fc_run=None, cloud_run=None):
     add("| docs/evidence/71-sg-drift.log | 安全组导出 PASS + DRIFT 反例 |")
     add("| docs/evidence/72-cloud-api.log | mock 云 API 接口桩：创建/回读/删除 |")
     add("| docs/evidence/77-offline-pitr-selftest.log | 离线编排层自检：manifest/参数/配置/promote/删除 |")
+    add("| docs/evidence/88-cloud-offline-cli.log | 零依赖端到端：cloud CLI（underlying=sqlite）创建→PASS→FAIL→删除 |")
     add("| docs/evidence/81-config-perms.log | 生成的配置 0600/属主专属 |")
     add("| docs/evidence/82-no-secret-in-config.log | 配置文件口令赋值扫描 0 命中 |")
     add("| docs/evidence/78-ac3-live-whitelist.log | 真实 PG16 实例 pg_hba_file_rules（非 mock） |")
@@ -576,6 +586,8 @@ def drill_record(sqlite_run, pg_run, fc_run=None, cloud_run=None):
     add("| docs/evidence/84-cloud-pg-hba.log | 恢复实例内 pg_hba_file_rules（主机层纵深防御） |")
     add("| docs/evidence/85-cloud-sg-equal.log | whitelist.json 的 security_group 与 API 响应逐字一致 |")
     add("| docs/evidence/86-cloud-sg-check.log | 对 aws describe-security-groups 形状导出做漂移校验 PASS |")
+    add("| docs/evidence/85-cloud-sg-frame.log | SG 响应/回读/漂移三件套渲染日志（输入 sha256/尺寸/字节） |")
+    add("| docs/evidence/screenshots/85-cloud-whitelist-sg.png | AC3 首图：云 API 响应的安全组只含堡垒段（真实渲染） |")
     add("| docs/evidence/87-cloud-finish.log | 删行后 verify FAIL（audit_events）→ 删除实例 EXIT0 |")
     add("| docs/evidence/screenshots/84-cloud-pg-hba.png | 云 API 创建的实例内 pg_hba_file_rules 截图 |")
     add("| docs/evidence/drill-record.md | 本文件 |")
@@ -634,6 +646,11 @@ def write_ac_states(sqlite_run, pg_run, fc_run=None, cloud_run=None):
          + " finished=" + str("RESULT: PASS" in read_log("87-cloud-finish.log"))
          + " delete_exit0=" + str("CLOUD_DELETE_EXIT: 0" in read_log("87-cloud-finish.log")),
          "docs/evidence/83-cloud-default-restore.log + 87-cloud-finish.log"),
+        ("AC1", "零依赖云 CLI 链", "同一条 cloud CLI（underlying=sqlite）创建→PASS→FAIL→删除",
+         "created=" + str("CLOUD_CREATE_EXIT=0" in read_log("88-cloud-offline-cli.log"))
+         + " fail=" + str("CLOUD_VERIFY_FAIL_EXIT=1" in read_log("88-cloud-offline-cli.log"))
+         + " deleted=" + str("CLOUD_DELETE_EXIT=0" in read_log("88-cloud-offline-cli.log")),
+         "docs/evidence/88-cloud-offline-cli.log"),
         ("AC2", "一致性校验 PASS / FAIL", "PASS 与 FAIL 各一份，FAIL 指出表名",
          ("PASS=" + str("VERDICT: PASS" in read_log("verify-pass.log"))
           + " FAIL=" + str("VERDICT: FAIL" in read_log("verify-fail.log"))
@@ -664,6 +681,10 @@ def write_ac_states(sqlite_run, pg_run, fc_run=None, cloud_run=None):
          + " drift_pass=" + str("SECURITY_GROUP_RESULT: PASS" in read_log("86-cloud-sg-check.log"))
          + " source=" + str("cloud API response" in read_log("85-cloud-sg-equal.log")),
          "docs/evidence/85-cloud-sg-equal.log + 86-cloud-sg-check.log"),
+        ("AC3", "截图 0 安全组响应帧", "API 响应的 SG 仅一条堡垒 ingress、egress 空、SG_EQUAL 1",
+         png_facts("85-cloud-whitelist-sg.png")
+         + " sg_equal=" + str("SG_EQUAL: 1" in read_log("85-cloud-sg-equal.log")),
+         "docs/evidence/screenshots/85-cloud-whitelist-sg.png + 85-cloud-sg-frame.log"),
         ("AC3", "截图 5 云实例 pg_hba", "docs/evidence/screenshots/84-cloud-pg-hba.png",
          png_facts("84-cloud-pg-hba.png"), "docs/evidence/screenshots/84-cloud-pg-hba.png"),
         ("AC3", "截图渲染日志", "SCREENSHOT: 三行且 RESULT: 3 screenshots",
@@ -725,6 +746,7 @@ def main():
     runner.run("quickstart.log", ["examples/quickstart.py"],
                title="# 逻辑演示，非 AC1 证据（SQLite，无 PostgreSQL）")
     runner.run("77-offline-pitr-selftest.log", ["ops/restore/offline_pitr_selftest.py"])
+    runner.run("88-cloud-offline-cli.log", ["ops/restore/offline_cloud_cli.py"])
     pg_run = drill_postgres(runner)
     cloud_run = drill_cloud(runner)
     fc_run = drill_fc_rig(runner)

@@ -69,6 +69,7 @@ scripts/run_evidence.py # 一键复跑整场演练并重建证据
 scripts/preflight_pg.py         # PG16 六二进制/版本/env 预检，缺失非 0
 ops/restore/pg_native_drill.py     # AC1 一键原生演练（建源→备份→漂移→恢复→校验→删源；scripts/ 同名薄封装转调）
 ops/restore/offline_pitr_selftest.py # 秒级编排层自检（无 PG/Docker，非物理回放证据；scripts/ 同名薄封装转调）
+ops/restore/offline_cloud_cli.py   # 零依赖端到端：cloud CLI（underlying=sqlite）创建→PASS→FAIL→删除
 docs/docker/pg16-drill/Dockerfile # PG16 容器（镜像 digest 固定）
 scripts/pg16_in_docker.sh      # 容器内真实 PG16 演练（Docker 一键复跑 AC1）
 scripts/mock_cloud_api.py      # AC3 云 API 接口桩（POST/GET/DELETE /instances）
@@ -88,13 +89,14 @@ provider 层把「云控制面」与「数据面」分开，同一套校验逻�
 
 | 后端 | 用途 | 临时实例是什么 |
 | --- | --- | --- |
-| `cloud`（默认） | **AC1 主路径**：调用云 API 建临时实例；`RESTORE_CLOUD_UNDERLYING=postgres` 时数据面是真实 PG16 回放 | API 响应里的 endpoint + 新 data 目录 + 新端口 |
+| `cloud`（默认） | **AC1 主路径**：调用云 API 建临时实例；`RESTORE_CLOUD_UNDERLYING=postgres` 数据面是真实 PG16 回放，`=sqlite` 是同一 CLI 链的零依赖数据面 | API 响应里的 endpoint + 新 data 目录 / 新 SQLite 库 |
 | `local` / `postgres` | 不上控制面，直接在本机 PG16 上恢复（同一条 `_provision()`） | 新 data 目录 + 新端口，`pg_basebackup` 副本 + 归档 WAL 回放 |
-| `sqlite` | 零依赖离线复跑（不是主证据） | `var/restore/instances/<name>/instance.db` |
+| `sqlite` | 直接 `--backend sqlite` 的离线 demo；零依赖端到端请用 `cloud` + `RESTORE_CLOUD_UNDERLYING=sqlite` | `var/restore/instances/<name>/instance.db` |
 
 选择方式：默认 `cloud`；`--backend local` 走本机 PG16；`--backend sqlite` 只做离线 demo；
-或环境变量 `RESTORE_BACKEND`。控制面接口桩要求 `--allow-simulated`，并且只有
-`RESTORE_CLOUD_UNDERLYING=postgres` 才挂真实数据面。
+或环境变量 `RESTORE_BACKEND`。控制面接口桩要求 `--allow-simulated`：
+`RESTORE_CLOUD_UNDERLYING=postgres` 挂真实 PG16 数据面，`=sqlite` 挂零依赖 SQLite 数据面
+（同一条 cloud CLI 链，任何机器可跑）。
 
 **恢复机制（照实写）**：`postgres` 后端走**原生物理 PITR**——`pg_basebackup -X stream` 拍源集群，
 把副本放进新 data 目录，写 `restore_command`（从 `RESTORE_PG_ARCHIVE_DIR` 取归档 WAL）、
@@ -151,7 +153,8 @@ data 目录并退出 3，实例不会起来。生成的 `pg_hba.conf`/`postgresq
   `cloud_stub` 的 `_create_backend`/`_delete_backend`/`delete_command` 三处为厂商 SDK，
   调用形状（`--bastion-cidr`、`--cloud-endpoint`、返回的安全组）不变。
 * 主证据仍是真实 PostgreSQL 16 上的演练（`docs/evidence/83-*`~`87-*`）；
-  `sqlite` 只是给「没有 PostgreSQL 的机器」复跑同一套校验口径用，不是主证据。
+  `RESTORE_CLOUD_UNDERLYING=sqlite` 给「没有 PostgreSQL 的机器」复跑**同一条 cloud CLI 链**
+  （创建→PASS→删行 FAIL→删除，88 号），是可复现的编排证据，不是物理回放证据。
 * 对象存储同样是本地替身：`backups/bucket/` 代替 backups 桶，
   `logical_restore.py` 从该目录取 `<日期>` 的对象；换成真实对象存储时只替换取对象那一步。
 * 数据集是虚构的（`make_demo_data.py`，固定随机种子），不含任何真实用户数据。
@@ -160,7 +163,7 @@ data 目录并退出 3，实例不会起来。生成的 `pg_hba.conf`/`postgresq
 
 ```text
 RESTORE_BACKEND=cloud|local|postgres|sqlite
-RESTORE_CLOUD_UNDERLYING=postgres   # 默认接口桩挂真实 PG16 数据面
+RESTORE_CLOUD_UNDERLYING=postgres   # 接口桩的数据面：postgres=真实 PG16，sqlite=零依赖
 RESTORE_CLOUD_ENDPOINT=https://rds.example.invalid
 RESTORE_STATE_DIR=var/restore          # 临时实例落盘位置
 RESTORE_BACKUP_DIR=backups             # 基础备份与桶镜像
@@ -216,12 +219,13 @@ python scripts/check_dump_container.py --dump var/drill/pg-backups/bucket/test/p
 pip install -r requirements.txt
 python examples/quickstart.py           # 零前置最小样例（脚本内约 0.1 秒）
 python ops/restore/offline_pitr_selftest.py # ① 编排层自检（无 PG/Docker，秒级）
+python ops/restore/offline_cloud_cli.py   # ①b 零依赖端到端 cloud CLI 链（创建→PASS→FAIL→删除）
 sh scripts/pg16_in_docker.sh            # ② 容器内 PG16 真实演练（需 Docker + 拉一次镜像）
 python ops/restore/pg_native_drill.py   # ③ 有 PG16 二进制的机器：自动 initdb 建源、随机端口，不预置集群/凭据
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志与截图
 # 可选：额外在可达的 PostgreSQL 上复跑（设置 RESTORE_PG_*），并在本机归档机上产真 -Fc：
 # RESTORE_FC_PG_PORT=55433 python scripts/run_evidence.py
-python -m pytest tests -ra              # 60 个用例，59 passed + 1 skipped（带 RESTORE_PG_*）
+python -m pytest tests -ra              # 61 个用例，60 passed + 1 skipped（带 RESTORE_PG_*）
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →

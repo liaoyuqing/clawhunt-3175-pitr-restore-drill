@@ -1,4 +1,4 @@
-$ python ops/restore/drill_break.py --instance drill-061730 --backend sqlite --table audit_events --mode delete-row --state-dir var/drill/state --backup-dir var/drill/backups
+$ python ops/restore/drill_break.py --instance drill-064257 --backend sqlite --table audit_events --mode delete-row --state-dir var/drill/state --backup-dir var/drill/backups
 
 BREAK_MODE: delete-row
 BREAK_TABLE: audit_events
@@ -8,5 +8,5 @@ ROWS_BEFORE: 1227
 ROWS_AFTER: 1226
 NEXT: run verify_restore.py; it must exit 1 and name this table
 
-ELAPSED_SECONDS=0.192
+ELAPSED_SECONDS=0.137
 EXIT=0

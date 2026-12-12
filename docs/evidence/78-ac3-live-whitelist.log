@@ -1,6 +1,6 @@
 # step apply-whitelist: pitr_restore --bastion-cidr 10.20.5.0/24 wrote pg_hba.conf before start; the running server reports pg_hba_file_rules (no manual edit, no reload)
 
-$ python scripts/capture_live_whitelist.py --instance pgdrill-062102 --state-dir var/drill/native/state --work var/drill/native --backup-dir var/drill/native/backups --archive-dir var/drill/native/wal --bin-dir C:\pgsql16\bin
+$ python scripts/capture_live_whitelist.py --instance pgdrill-064520 --state-dir var/drill/native/state --work var/drill/native --backup-dir var/drill/native/backups --archive-dir var/drill/native/wal --bin-dir C:\pgsql16\bin
 
 PG_BIN_DIR: C:\pgsql16\bin
 OK   initdb: initdb (PostgreSQL) 16.4
@@ -16,15 +16,15 @@ ENV RESTORE_PG_BIN_DIR: C:\pgsql16\bin
 ENV RESTORE_PG_ARCHIVE_DIR: X:\var\drill\native\wal
 PREFLIGHT: OK
 SCREENSHOT_SIZE: 1180x490
-SCREENSHOT_BYTES: 24546
-SCREENSHOT_SHA256: 1159928bddf6ae1c2388b04bfd4a1c652e6253adc0412f9543ff58befc2ab2da
+SCREENSHOT_BYTES: 24686
+SCREENSHOT_SHA256: 4d220cb4e5292d59340014d30fa2ceb92bb80f7e8fb0bc78848e452c9bc65624
 # AC3 live whitelist evidence: whitelist written by pitr_restore --bastion-cidr
 # real PostgreSQL 16 instance, not a mock and not a hand-edited pg_hba.conf
-INSTANCE_SOURCE: reused pitr_restore-created instance pgdrill-062102
-INSTANCE: pgdrill-062102
+INSTANCE_SOURCE: reused pitr_restore-created instance pgdrill-064520
+INSTANCE: pgdrill-064520
 PORT: 5435
-PG_HBA_FILE: var/drill/native/state/instances/pgdrill-062102/data/pg_hba.conf
-WHITELIST_JSON: var/drill/native/state/instances/pgdrill-062102/whitelist.json
+PG_HBA_FILE: var/drill/native/state/instances/pgdrill-064520/data/pg_hba.conf
+WHITELIST_JSON: var/drill/native/state/instances/pgdrill-064520/whitelist.json
 HBA_WRITTEN_BY: pitr_restore --bastion-cidr (before the server started)
 HBA_GATE_BEFORE_START: {'where': 'before-start', 'host_rules': 3, 'bastion_host_rules': 1, 'loopback_host_rules': 2, 'bastion': '10.20.5.0/24', 'host_address': '10.20.5.0/24', 'host_method': 'scram-sha-256', 'local_rules': 1, 'world_open': 0, 'weak_auth_lines': 0, 'verified': True}
 HBA_GATE_AFTER_START: {'where': 'after-start', 'host_rules': 3, 'bastion_host_rules': 1, 'loopback_host_rules': 2, 'bastion': '10.20.5.0/24', 'host_address': '10.20.5.0', 'host_method': 'scram-sha-256', 'local_rules': 0, 'world_open': 0, 'weak_auth_lines': 0, 'verified': True}
@@ -43,11 +43,11 @@ host	all	all	10.20.5.0/24		scram-sha-256
 PG_HBA_FRAGMENT_END
 
 QUERY: select rule_number, type, database, user_name, address, netmask, auth_method from pg_hba_file_rules where type = 'host' order by rule_number;
-HBA_FILE_SHOWN: var/drill/native/state/instances/pgdrill-062102/data/pg_hba.conf
+HBA_FILE_SHOWN: var/drill/native/state/instances/pgdrill-064520/data/pg_hba.conf
 
 PSQL_OUTPUT_START
 SQL> SHOW hba_file;
-var/drill/native/state/instances/pgdrill-062102/data/pg_hba.conf
+var/drill/native/state/instances/pgdrill-064520/data/pg_hba.conf
 SQL> select rule_number, type, database, user_name, address, netmask, auth_method from pg_hba_file_rules where type = 'host' order by rule_number;
 2|host|{all}|{all}|127.0.0.1|255.255.255.255|scram-sha-256
 3|host|{all}|{all}|::1|ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff|scram-sha-256
@@ -67,13 +67,13 @@ ASSERT_NO_WORLD_OPEN: PASS
 ASSERT_WHITELIST_JSON_AGREES: PASS
 SCREENSHOT: docs/evidence/screenshots/78-ac3-live-instance.png
 SCREENSHOT_SIZE: 1180x490
-SCREENSHOT_BYTES: 24546
-SCREENSHOT_SHA256: 1159928bddf6ae1c2388b04bfd4a1c652e6253adc0412f9543ff58befc2ab2da
+SCREENSHOT_BYTES: 24686
+SCREENSHOT_SHA256: 4d220cb4e5292d59340014d30fa2ceb92bb80f7e8fb0bc78848e452c9bc65624
 RESULT: PASS
 EXIT=0
 
 RESULT: PASS
 EXIT=0
 
-ELAPSED_SECONDS=6.291
+ELAPSED_SECONDS=3.884
 EXIT=0

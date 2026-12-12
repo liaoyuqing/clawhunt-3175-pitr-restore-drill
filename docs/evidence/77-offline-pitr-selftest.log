@@ -2,7 +2,7 @@ $ python ops/restore/offline_pitr_selftest.py
 
 ASSERT PITR_MAIN_EXIT: 1 (exit=0)
 ASSERT PITR_MACHINE_BLOCK: 1 (stdout machine block)
-ASSERT INSTANCE_DATA_CREATED: 1 (E:\Temp\clawhunt-3175-offline-nhx153k4\state\instances\pitrselftest\data)
+ASSERT INSTANCE_DATA_CREATED: 1 (E:\Temp\clawhunt-3175-offline-9iwij2g_\state\instances\pitrselftest\data)
 ASSERT SOURCE_MARKER_UNCHANGED: 1 (source directory untouched)
 ASSERT SOURCE_AND_INSTANCE_ISOLATED: 1 (instance and source are different paths)
 ASSERT BASE_DATA_UNCHANGED: 1 (base backup copy untouched)
@@ -10,7 +10,7 @@ ASSERT MANIFEST_SELECTED_PHYSICAL: 1 (base-20260102T000000Z)
 ASSERT META_MODE_PHYSICAL: 1 (physical)
 ASSERT PROMOTE_RECORDED: 1 (pg_is_in_recovery returned f)
 ASSERT TARGET_TIME_UTC: 1 (2026-12-11T21:29:13Z)
-ASSERT RECOVERY_SIGNAL_PRESENT: 1 (E:\Temp\clawhunt-3175-offline-nhx153k4\state\instances\pitrselftest\data\recovery.signal)
+ASSERT RECOVERY_SIGNAL_PRESENT: 1 (E:\Temp\clawhunt-3175-offline-9iwij2g_\state\instances\pitrselftest\data\recovery.signal)
 ASSERT RESTORE_COMMAND_PRESENT: 1 (restore_command in postgresql.auto.conf)
 ASSERT RESTORE_COMMAND_POINTS_AT_ARCHIVE: 1 (relative archive path + %f (ASCII command line))
 ASSERT RECOVERY_TARGET_TIME_UTC: 1 (Beijing +08:00 converted to UTC)
@@ -27,9 +27,9 @@ ASSERT PG_HBA_SERVER_GATE_BASTION: 1 (['10.20.5.0/24'])
 ASSERT BASTION_GATE_REFUSES_WORLD_CIDR: 1 (exit=3)
 ASSERT BASTION_GATE_CREATED_NOTHING: 1 (no instance directory for the refused CIDR)
 ASSERT BASTION_MISSING_REFUSED: 1 (exit=2)
-ASSERT DELETE_COMMAND_PG_CTL: 1 (pg_ctl -D E:\Temp\clawhunt-3175-offline-nhx153k4\state\instances\pitrselftest\data -m fast stop; rm -rf E:\Temp\clawhunt)
+ASSERT DELETE_COMMAND_PG_CTL: 1 (pg_ctl -D E:\Temp\clawhunt-3175-offline-9iwij2g_\state\instances\pitrselftest\data -m fast stop; rm -rf E:\Temp\clawhunt)
 ASSERT DELETE_COMMAND_REMOVES_INSTANCE_DIR: 1 (instance directory named)
-ASSERT BASE_BACKUP_STREAM_MODE: 1 (E:\Temp\clawhunt-3175-offline-nhx153k4\fake-bin\pg_basebackup.exe -h 127.0.0.1 -p 5433 -U postgres -D E:\Temp\clawhunt-3175-offline-nhx153k4\base-data -X stream --checkpoint=fast --no-password -l drill base-20260102T000000Z)
+ASSERT BASE_BACKUP_STREAM_MODE: 1 (E:\Temp\clawhunt-3175-offline-9iwij2g_\fake-bin\pg_basebackup.exe -h 127.0.0.1 -p 5433 -U postgres -D E:\Temp\clawhunt-3175-offline-9iwij2g_\base-data -X stream --checkpoint=fast --no-password -l drill base-20260102T000000Z)
 ASSERT BASE_BACKUP_CHECKPOINT_FAST: 1 (-X stream --checkpoint=fast)
 ASSERT BASE_BACKUP_NO_PASSWORD: 1 (no interactive password)
 ASSERT BASE_BACKUP_DATA_DIR_AND_LABEL: 1 (data dir + label)
@@ -40,8 +40,8 @@ OFFLINE_PITR_SELFTEST: PASS
 ASSERT_COUNT: 36
 ASSERT_PASSED: 36
 ASSERT_FAILED: 0
-ELAPSED_SECONDS: 0.264
+ELAPSED_SECONDS: 0.21
 NOTE: orchestration layer only; physical WAL replay is 25/26 evidence
 
-ELAPSED_SECONDS=0.446
+ELAPSED_SECONDS=0.349
 EXIT=0

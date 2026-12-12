@@ -1,7 +1,7 @@
 $ python scripts/cloud_sg_check.py --api docs/evidence/cloud-api.json --whitelist docs/evidence/cloud-whitelist.json --export docs/evidence/cloud-sg-export.json
 
-API_SECURITY_GROUP: {"egress": [], "ingress": [{"cidr": "10.20.5.0/24", "port": 5432, "proto": "tcp"}], "policy": "bastion-only", "region": "cn-north-test-1", "security_group_name": "sg-cloud-061845"}
-WHITELIST_SECURITY_GROUP: {"egress": [], "ingress": [{"cidr": "10.20.5.0/24", "port": 5432, "proto": "tcp"}], "policy": "bastion-only", "region": "cn-north-test-1", "security_group_name": "sg-cloud-061845"}
+API_SECURITY_GROUP: {"egress": [], "ingress": [{"cidr": "10.20.5.0/24", "port": 5432, "proto": "tcp"}], "policy": "bastion-only", "region": "cn-north-test-1", "security_group_name": "sg-cloud-064325"}
+WHITELIST_SECURITY_GROUP: {"egress": [], "ingress": [{"cidr": "10.20.5.0/24", "port": 5432, "proto": "tcp"}], "policy": "bastion-only", "region": "cn-north-test-1", "security_group_name": "sg-cloud-064325"}
 WHITELIST_SG_SOURCE: cloud API response (POST /instances)
 SG_EQUAL: 1
 SG_POLICY: bastion-only
@@ -11,5 +11,5 @@ EXPORT: docs\evidence\cloud-sg-export.json
 SG_WORLD_OPEN: 0
 RESULT: PASS
 
-ELAPSED_SECONDS=0.26
+ELAPSED_SECONDS=0.096
 EXIT=0

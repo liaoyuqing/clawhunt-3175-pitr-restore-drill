@@ -117,7 +117,7 @@ python ops/restore/pg_native_drill.py
 `RESTORE_DRILL_ALLOW_LOGICAL=1`）才回落 SQLite 演示，日志标题明确写“逻辑演示，非 AC1 证据”；
 **默认后端是 `cloud`**：`pitr_restore.sh --env test ...` 调用
 `rlib/providers/cloud_stub.py` 的云 API 建临时实例（控制面接口桩），设
-`RESTORE_CLOUD_UNDERLYING=postgres` 时数据面由同版本 PG16 真实回放；`--backend local`
+`RESTORE_CLOUD_UNDERLYING=postgres` 时数据面由同版本 PG16 真实回放，`=sqlite` 时是同一 CLI 链的零依赖数据面；`--backend local`
 显式走本机 PG16，`--backend sqlite` 只跑离线 demo。
 
 ## 4. RTO 的判定
@@ -325,6 +325,11 @@ python scripts/check_security_group.py --export docs/evidence/cloud-sg-export.js
 - `83-cloud-default-restore.log`：`CLOUD_API_REQUEST` 含 `bastion_cidr`，
   `CLOUD_API_RESPONSE` 的 ingress 只有 `10.20.5.0/24 tcp/5432`、egress 空，
   `CLOUD_UNDERLYING: postgres16-native`。
+- `85-cloud-whitelist-sg.png`（`85-cloud-sg-frame.log`）：把上面三份机器可读文件
+  （`cloud-api.json`、`cloud-whitelist.json`、`cloud-sg-export.json`）的 security_group
+  与 `SG_EQUAL: 1`/`DRIFT_COUNT: 0` 渲染成一页并截图，页头记录三个输入的 sha256、
+  尺寸与字节数。这是 AC3 首图：**看到的就是 API 响应/回读本身**，不是本机 hba 或手绘。
+
 `--keep` 可保留临时实例供人工复核，默认删除。
 
 ## 11. 逻辑 dump 容器与口令文件
@@ -423,14 +428,15 @@ PASSWORD/ADMIN_DB/DB_PREFIX`）指向这台归档机，跑 30~36 步：建源数
 
 ## 12. 三层复现路径
 
-同一套代码按环境分成三层，互不替代；只有第二/三层产生 AC1 物理 WAL 回放证据。
+同一套代码按依赖分成四层，互不替代；只有第三/四层产生 AC1 物理 WAL 回放证据。
 
 | 层 | 命令 | 前置 | 证明什么 | 证据 |
 | --- | --- | --- | --- | --- |
-| ① 离线编排自检 | `python ops/restore/offline_pitr_selftest.py` | 仅 Python 标准库 | 真实调用 `pitr_restore.py` 编排层：manifest 选择、pg_basebackup 参数、`restore_command`/`recovery.signal`/`recovery_target_time`、promote、verify、删除命令 | `docs/evidence/77-offline-pitr-selftest.log` |
+| ① 零依赖端到端 | `RESTORE_CLOUD_UNDERLYING=sqlite python ops/restore/offline_cloud_cli.py` | 仅 Python 标准库 | 走**同一条 cloud CLI 链**：建临时实例（SQLite 数据面）→verify PASS→删 1 行→FAIL 并指出表名→删除；不需要 PG16/Docker/凭据 | `docs/evidence/88-cloud-offline-cli.log` |
+| ①b 离线编排自检 | `python ops/restore/offline_pitr_selftest.py` | 仅 Python 标准库 | 真实调用 `pitr_restore.py` 编排层并断言 manifest、pg_basebackup 参数、`restore_command`/`recovery.signal`/`recovery_target_time`、promote、verify、删除命令 | `docs/evidence/77-offline-pitr-selftest.log` |
 | ② 容器内 PG16 | `sh scripts/pg16_in_docker.sh` | Docker + 拉一次 `postgres:16.4-bookworm` 镜像 | 在固定 digest 的 PG16 容器里跑完整原生演练 | 容器内 `20`~`30` 日志；镜像 digest 见 Dockerfile |
 | ③ 有 PG16 二进制的机器 | `python ops/restore/pg_native_drill.py` | 本机 PG16（自动探测或 `RESTORE_PG_BIN_DIR`）；自动 `initdb` 建源、随机端口，不预置集群/凭据 | 同 ②，直接使用宿主二进制 | `docs/evidence/25/26` 与 drill-record |
 
 ②需要 Docker 与网络拉镜像（一次性，之后离线复用本地镜像）；`pg16_in_docker.sh` 只用固定
-digest 的镜像，不在容器里安装 PostgreSQL，也不回退 SQLite。①是确定性代码路径自检，
-不产生物理 WAL；若把①的日志当物理回放证据，属于错误引用。
+digest 的镜像，不在容器里安装 PostgreSQL，也不回退 SQLite。①/①b是确定性代码路径与编排
+证据，不产生物理 WAL；若把它们当物理回放证据，属于错误引用。

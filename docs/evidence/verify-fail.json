@@ -62,13 +62,13 @@
           "status": "PASS"
         },
         "max_updated_at": {
-          "expected": "2026-12-12T05:38:07Z",
-          "actual": "2026-12-12T05:38:07Z",
+          "expected": "2026-12-12T06:03:21Z",
+          "actual": "2026-12-12T06:03:21Z",
           "status": "PASS"
         },
         "head_hash": {
-          "expected": "sha256:111530cc7a1f8f2fb5e41140eb0c383a3fad83f689777484e8f1fe303b6e77bf",
-          "actual": "sha256:111530cc7a1f8f2fb5e41140eb0c383a3fad83f689777484e8f1fe303b6e77bf",
+          "expected": "sha256:f98f4b014cd2cf22e014e3f16adcb98321d94ab4ecc3958bdf425628b59f272b",
+          "actual": "sha256:f98f4b014cd2cf22e014e3f16adcb98321d94ab4ecc3958bdf425628b59f272b",
           "status": "PASS"
         }
       }
@@ -83,13 +83,13 @@
           "status": "PASS"
         },
         "max_updated_at": {
-          "expected": "2026-12-12T05:23:11Z",
-          "actual": "2026-12-12T05:23:11Z",
+          "expected": "2026-12-12T05:48:16Z",
+          "actual": "2026-12-12T05:48:16Z",
           "status": "PASS"
         },
         "head_hash": {
-          "expected": "sha256:b7c2e56823b5593466db3d1145518d0209ab38e877732b384ef4d455b53aeea6",
-          "actual": "sha256:b7c2e56823b5593466db3d1145518d0209ab38e877732b384ef4d455b53aeea6",
+          "expected": "sha256:9a32ac70c7aa583da61a03b9e27c03789695744845d8b278162077411fdb3ff5",
+          "actual": "sha256:9a32ac70c7aa583da61a03b9e27c03789695744845d8b278162077411fdb3ff5",
           "status": "PASS"
         }
       }
@@ -104,13 +104,13 @@
           "status": "PASS"
         },
         "max_updated_at": {
-          "expected": "2026-12-12T03:42:36Z",
-          "actual": "2026-12-12T03:42:36Z",
+          "expected": "2026-12-12T04:06:48Z",
+          "actual": "2026-12-12T04:06:48Z",
           "status": "PASS"
         },
         "head_hash": {
-          "expected": "sha256:507350702cf503ae88d75c5f4eb06dc1b2ffa8fdd9ac58581bb71abad1cd98e0",
-          "actual": "sha256:507350702cf503ae88d75c5f4eb06dc1b2ffa8fdd9ac58581bb71abad1cd98e0",
+          "expected": "sha256:8b16ef29c1f12ef5631a44cb42abed7ff2137ec2ab6e5dbee48c1ba66e359965",
+          "actual": "sha256:8b16ef29c1f12ef5631a44cb42abed7ff2137ec2ab6e5dbee48c1ba66e359965",
           "status": "PASS"
         }
       }
@@ -146,13 +146,13 @@
           "status": "FAIL"
         },
         "max_updated_at": {
-          "expected": "2026-12-12T02:14:52Z",
-          "actual": "2026-12-12T02:14:52Z",
+          "expected": "2026-12-12T02:38:18Z",
+          "actual": "2026-12-12T02:38:18Z",
           "status": "PASS"
         },
         "head_hash": {
-          "expected": "sha256:d595dda7149094392effc9fa2c105331c008f6b0cb2c7c49e4991a1f49a4ce2f",
-          "actual": "sha256:d595dda7149094392effc9fa2c105331c008f6b0cb2c7c49e4991a1f49a4ce2f",
+          "expected": "sha256:c2c51062438f9f99a6ff9e0393f85ad540026f3bf675f8c695adc2ce2f97708c",
+          "actual": "sha256:c2c51062438f9f99a6ff9e0393f85ad540026f3bf675f8c695adc2ce2f97708c",
           "status": "PASS"
         }
       }
@@ -179,14 +179,14 @@
       }
     }
   ],
-  "generated_at": "2026-12-12T06:17:47Z",
-  "target_instance": "drill-061730",
+  "generated_at": "2026-12-12T06:43:09Z",
+  "target_instance": "drill-064257",
   "backend": "sqlite",
   "readonly": true,
   "write_allowed": false,
   "snapshot": {
-    "snapshot_id": "d93585232fca4093",
-    "captured_at": "2026-12-12T06:17:31Z",
+    "snapshot_id": "e125705f7781404a",
+    "captured_at": "2026-12-12T06:42:58Z",
     "instance": "source"
   }
 }
