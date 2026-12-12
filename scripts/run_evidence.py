@@ -490,6 +490,7 @@ def drill_record(sqlite_run, pg_run, fc_run=None):
     add("| docs/evidence/74-kek-policy.log | 无默认 KEK、仓库内路径拒绝、KMS 优先 |")
     add("| docs/evidence/71-sg-drift.log | 安全组导出 PASS + DRIFT 反例 |")
     add("| docs/evidence/72-cloud-api.log | mock 云 API 接口桩：创建/回读/删除 |")
+    add("| docs/evidence/77-offline-pitr-selftest.log | 离线编排层自检：manifest/参数/配置/promote/删除 |")
     add("| docs/evidence/drill-record.md | 本文件 |")
     add("")
     return "\n".join(lines)
@@ -597,6 +598,10 @@ def write_ac_states(sqlite_run, pg_run, fc_run=None):
          "docs/evidence/12-envelope-kms.log"),
         ("ALL", "自动化测试", "全部通过",
          tests_line, "docs/evidence/tests.log"),
+        ("ALL", "离线编排自检", "PASS 且 0 失败断言",
+         "result=" + str("OFFLINE_PITR_SELFTEST: PASS" in read_log("77-offline-pitr-selftest.log"))
+         + " failed=" + str("ASSERT_FAILED: 0" in read_log("77-offline-pitr-selftest.log")),
+         "docs/evidence/77-offline-pitr-selftest.log"),
     ]
     lines = ["# AC 状态实测表（scripts/run_evidence.py 实跑后生成，勿手改）",
              "# 字段：AC | 状态项 | 期望值 | 实测值 | 证据文件",
@@ -616,6 +621,7 @@ def main():
     sqlite_run["steps"] = list(runner.steps)
     runner.run("quickstart.log", ["examples/quickstart.py"],
                title="# 逻辑演示，非 AC1 证据（SQLite，无 PostgreSQL）")
+    runner.run("77-offline-pitr-selftest.log", ["scripts/offline_pitr_selftest.py"])
     pg_run = drill_postgres(runner)
     fc_run = drill_fc_rig(runner)
     record = drill_record(sqlite_run, pg_run, fc_run)

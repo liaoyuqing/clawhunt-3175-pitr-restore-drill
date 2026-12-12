@@ -809,6 +809,19 @@ def test_native_manifest_selects_only_physical_backups(tmp_path):
         load_manifest(tmp_path, base_id=logical.name, kind="pg_basebackup")
 
 
+def test_offline_pitr_selftest_exercises_the_real_orchestration(tmp_path):
+    """The stdlib-only self-test must pass without PostgreSQL or Docker."""
+    script = ROOT / "scripts" / "offline_pitr_selftest.py"
+    proc = subprocess.run([sys.executable, str(script)], cwd=str(ROOT),
+                          capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=120)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "OFFLINE_PITR_SELFTEST: PASS" in proc.stdout
+    assert "ASSERT_FAILED: 0" in proc.stdout
+    assert "ASSERT DELETE_COMMAND_PG_CTL: 1" in proc.stdout
+    assert "ASSERT RECOVERY_TARGET_TIME_UTC: 1" in proc.stdout
+
+
 def test_native_recovery_config_is_absolute_and_promotes(tmp_path):
     """restore_command must be absolute and double its backslashes for postgresql.conf."""
     from rlib.providers.local_pg import LocalPgProvider

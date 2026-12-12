@@ -91,6 +91,16 @@ def _introspect(settings, dbname: str) -> dict:
     return info
 
 
+def build_base_backup_command(conn: dict, *, bin_dir, data, base_id: str,
+                              label: str | None = None) -> list:
+    """Assemble the pg_basebackup argv without running it (selftest hook)."""
+    pg_basebackup = str(Path(bin_dir) / exe("pg_basebackup"))
+    return [pg_basebackup, "-h", conn["host"], "-p", str(conn["port"]),
+            "-U", conn["user"], "-D", str(data), "-X", "stream",
+            "--checkpoint=fast", "--no-password",
+            "-l", label or ("drill " + base_id)]
+
+
 def take_base_backup(settings, *, source_db: str | None = None, base_id: str | None = None,
                      bin_dir=None, label: str | None = None) -> dict:
     """Run pg_basebackup against the configured source and write a manifest.
@@ -110,13 +120,10 @@ def take_base_backup(settings, *, source_db: str | None = None, base_id: str | N
     data = folder / "data"
     conn = source_conn(settings, dbname)
     bin_dir = Path(bin_dir) if bin_dir else require_bin_dir()
-    pg_basebackup = str(bin_dir / exe("pg_basebackup"))
     env = dict(os.environ)
     env["PGPASSWORD"] = conn["password"]
-    cmd = [pg_basebackup, "-h", conn["host"], "-p", str(conn["port"]),
-           "-U", conn["user"], "-D", str(data), "-X", "stream",
-           "--checkpoint=fast", "--no-password",
-           "-l", label or ("drill " + base_id)]
+    cmd = build_base_backup_command(conn, bin_dir=bin_dir, data=data,
+                                    base_id=base_id, label=label)
     started = time.monotonic()
     proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
                           errors="replace", env=env, timeout=3600)

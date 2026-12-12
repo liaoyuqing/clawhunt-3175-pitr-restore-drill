@@ -164,6 +164,11 @@ class LocalPgProvider(Provider):
 
     def delete_command(self, name: str) -> str:
         meta = self._read_meta(name)
+        pending = self._pending_meta.get(name)
+        if pending:
+            # during create the registry file is written after the command is
+            # recorded; use the in-memory physical metadata until it lands
+            meta = {**meta, **pending}
         if str(meta.get("mode") or "") == "physical":
             data = self._instance_dir(name) / "data"
             return ("pg_ctl -D " + str(data) + " -m fast stop; rm -rf "
@@ -310,5 +315,6 @@ class LocalPgProvider(Provider):
         pending = self._pending_meta.get(name)
         if pending:
             meta.update(pending)
-            self._pending_meta.pop(name, None)
         super()._finalize(name, meta, normalized)
+        if pending:
+            self._pending_meta.pop(name, None)

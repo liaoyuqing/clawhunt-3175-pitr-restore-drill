@@ -110,7 +110,7 @@ bash ops/restore/delete_instance.sh --instance pgdrill-212915
 ## 附：SQLite 离线复跑（次要，不是主证据）
 
 无 PostgreSQL 的机器可执行 `python scripts/run_evidence.py`，同一套校验口径会跑
-`drill-212729`：恢复 0.532 秒（脚本内）/ 0.81 秒（端到端），PASS 8/8，删 1 行后
+`drill-234552`：恢复 0.345 秒（端到端），PASS 8/8，删 1 行后
 FAIL 并点名 `audit_events`。日志见 `docs/evidence/03-pitr-restore.log`、
 `docs/evidence/verify-pass.log`、`docs/evidence/verify-fail.log`。
 
@@ -158,5 +158,6 @@ FAIL 并点名 `audit_events`。日志见 `docs/evidence/03-pitr-restore.log`、
 | docs/evidence/71-sg-drift.log | 云安全组导出漂移校验（PASS/DRIFT 反例） |
 | docs/evidence/72-cloud-api.log | 云控制面接口桩：创建/回读/删除与 SG 断言 |
 | docs/evidence/screenshots/73-ac3-cloud-sg.png | mock 云 API 响应截图（接口桩） |
+| docs/evidence/77-offline-pitr-selftest.log | 离线编排层自检：manifest/参数/配置/promote/verify/删除 |
 | docs/evidence/pg-native-summary.json | 机器可读汇总 |
 | docs/evidence/drill-record.md | 本文件 |

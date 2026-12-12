@@ -341,3 +341,17 @@ python scripts/security_selfcheck.py --work-dir var/drill
 `scripts/run_evidence.py` 用 `RESTORE_FC_PG_PORT`（以及可选的 `RESTORE_FC_PG_HOST/USER/
 PASSWORD/ADMIN_DB/DB_PREFIX`）指向这台归档机，跑 30~36 步：建源数据 → 拍快照 →
 `pg_dump -Fc` 封进 RSTOR4 → 解封 + `pg_restore --list` → 恢复进新库 → 一致性校验 → 删除。
+
+## 12. 三层复现路径
+
+同一套代码按环境分成三层，互不替代；只有第二/三层产生 AC1 物理 WAL 回放证据。
+
+| 层 | 命令 | 前置 | 证明什么 | 证据 |
+| --- | --- | --- | --- | --- |
+| ① 离线编排自检 | `python scripts/offline_pitr_selftest.py` | 仅 Python 标准库 | 真实调用 `pitr_restore.py` 编排层：manifest 选择、pg_basebackup 参数、`restore_command`/`recovery.signal`/`recovery_target_time`、promote、verify、删除命令 | `docs/evidence/77-offline-pitr-selftest.log` |
+| ② 容器内 PG16 | `sh scripts/pg16_in_docker.sh` | Docker + 拉一次 `postgres:16.4-bookworm` 镜像 | 在固定 digest 的 PG16 容器里跑完整原生演练 | 容器内 `20`~`30` 日志；镜像 digest 见 Dockerfile |
+| ③ 已有 PG16 主机 | `python scripts/pg_native_drill.py` | 本机 PG16（自动探测或 `RESTORE_PG_BIN_DIR`） | 同 ②，直接使用宿主二进制 | `docs/evidence/25/26` 与 drill-record |
+
+②需要 Docker 与网络拉镜像（一次性，之后离线复用本地镜像）；`pg16_in_docker.sh` 只用固定
+digest 的镜像，不在容器里安装 PostgreSQL，也不回退 SQLite。①是确定性代码路径自检，
+不产生物理 WAL；若把①的日志当物理回放证据，属于错误引用。

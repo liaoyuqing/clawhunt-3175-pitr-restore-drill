@@ -24,6 +24,14 @@ python examples/quickstart.py
 它只 import 仓库自带的 `ops/restore/rlib`（脚本自己把 `ops/restore` 插到 `sys.path`），
 所以从仓库根执行即可：不需要 `PYTHONPATH=.`，不需要 `pip install`，也不需要先建 `var/`。
 
+另有一个**不启动 PostgreSQL 的编排层自检**，同样只依赖 Python 标准库（秒级）：
+
+```bash
+python scripts/offline_pitr_selftest.py
+# OFFLINE_PITR_SELFTEST: PASS
+# ASSERT_COUNT: 26  ASSERT_PASSED: 26  ASSERT_FAILED: 0
+```
+
 `source_rows=8` 表示 8 张表都建表并写入，`TABLES_CHECKED` 也恒为 8（**不是 4 表**；
 若看到 4 说明没有加载表清单，不是本工具行为）：有 `ops/restore/tables.yml` 时优先用它，
 没有时用 `rlib/tables.py` 内置的同一份 8 表清单，不读外部文件、不需要 PyYAML。quickstart
@@ -58,6 +66,9 @@ examples/quickstart.py  # 零前置最小样例（临时目录自建库，独立
 scripts/run_evidence.py # 一键复跑整场演练并重建证据
 scripts/preflight_pg.py         # PG16 六二进制/版本/env 预检，缺失非 0
 scripts/pg_native_drill.py     # AC1 一键原生演练（建源→备份→漂移→恢复→校验→删源）
+scripts/offline_pitr_selftest.py # 秒级编排层自检（无 PG/Docker，非物理回放证据）
+docs/docker/pg16-drill/Dockerfile # PG16 容器（镜像 digest 固定）
+scripts/pg16_in_docker.sh      # 容器内真实 PG16 演练（Docker 一键复跑 AC1）
 scripts/mock_cloud_api.py      # AC3 云 API 接口桩（POST/GET/DELETE /instances）
 scripts/cloud_api_demo.py      # 创建→回读 SG→断言→删除，可拍 73 截图
 scripts/capture_whitelist.py    # headless 浏览器把真实白名单与真实校验输出拍成 PNG
@@ -186,10 +197,13 @@ python scripts/check_dump_container.py --dump var/drill/pg-backups/bucket/test/p
 ```bash
 pip install -r requirements.txt
 python examples/quickstart.py           # 零前置最小样例（脚本内约 0.1 秒）
+python scripts/offline_pitr_selftest.py # ① 编排层自检（无 PG/Docker，秒级）
+sh scripts/pg16_in_docker.sh            # ② 容器内 PG16 真实演练（需 Docker + 拉一次镜像）
+python scripts/pg_native_drill.py       # ③ 已有 PG16 的机器：直接用本机二进制
 python scripts/run_evidence.py          # 重建 docs/evidence/ 下的全部日志与截图
 # 可选：额外在可达的 PostgreSQL 上复跑（设置 RESTORE_PG_*），并在本机归档机上产真 -Fc：
 # RESTORE_FC_PG_PORT=55433 python scripts/run_evidence.py
-python -m pytest tests -ra              # 47 个用例，其中 1 个需 RESTORE_PG_* / PG16 归档才跑
+python -m pytest tests -ra              # 48 个用例，47 passed + 1 skipped（需 RESTORE_PG_* / PG16 归档）
 ```
 
 `scripts/run_evidence.py` 会依次执行：生成数据 → 拍快照 → dry-run → 恢复 →

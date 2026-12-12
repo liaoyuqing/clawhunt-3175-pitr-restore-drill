@@ -1,7 +1,7 @@
 {
-  "instance": "drill-230635",
+  "instance": "drill-234552",
   "backend": "sqlite",
-  "generated_at": "2026-12-11T23:06:37Z",
+  "generated_at": "2026-12-11T23:45:53Z",
   "policy": "bastion-only",
   "allowed_cidrs": [
     "10.20.30.0/24"
@@ -12,7 +12,7 @@
   ],
   "pg_hba_fragment": "# --- restore drill: bastion-only access (managed by ops/restore) ---\n# every entry below is generated from the drill whitelist\nhost    all         all         10.20.30.0/24       scram-sha-256\n# --- end of restore drill fragment ---\n",
   "security_group": {
-    "security_group_name": "sg-drill-230635",
+    "security_group_name": "sg-drill-234552",
     "region": "cn-north-test-1",
     "policy": "bastion-only",
     "ingress": [
